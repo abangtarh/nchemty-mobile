@@ -48,10 +48,15 @@ class Env {
     return api.replace(pathSegments: [...segs, 'run', 'verify-receipt']).toString();
   }
 
-  /// Nchemty's web KYC wizard (selfie, liveness, document, OCR, face match).
-  /// Verify ID opens it in the in-app browser.
-  /// Override with --dart-define=KYC_URL=https://...
-  static const kycUrl = String.fromEnvironment('KYC_URL', defaultValue: 'https://kyc.nchemty.com');
+  /// Nchemty's account-opening application. The ID checks (ID scan, live selfie,
+  /// face match) are steps inside it; there is no separate KYC wizard. App users
+  /// already have a client area, so Verify ID opens the "continue application"
+  /// page in the in-app browser. Account-type entry points, for reference:
+  /// https://www.nchemty.com/client/register?type=<basic|student|premium|
+  /// diaspora|association|enterprise|sme>, or https://www.nchemty.com/accounts
+  /// to choose first. Override with --dart-define=KYC_URL=https://...
+  static const kycUrl =
+      String.fromEnvironment('KYC_URL', defaultValue: 'https://www.nchemty.com/client/apply');
 
   /// Legal pages linked from sign-in and the menu (store requirement).
   /// Override with --dart-define=TERMS_URL=... etc. if the addresses differ.
