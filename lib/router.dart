@@ -14,7 +14,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/pin_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/history/transfer_details_screen.dart';
-import 'features/home/home_screen.dart';
+import 'features/home/root_shell.dart';
 import 'features/operations/operation_screen.dart';
 import 'features/qr/qr_screens.dart';
 import 'features/receipts/verify_receipt_screen.dart';
@@ -51,7 +51,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/auth/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/auth/create-pin', builder: (_, __) => const CreatePinScreen()),
       GoRoute(path: '/auth/unlock', builder: (_, __) => const UnlockScreen()),
-      GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
+      GoRoute(path: '/', builder: (_, __) => const RootShell()),
       GoRoute(
         path: '/history/:type',
         builder: (_, s) => HistoryScreen(accountType: s.pathParameters['type']!),

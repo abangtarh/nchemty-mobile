@@ -18,6 +18,39 @@ import '../transfer/transfer_screen.dart';
 import '../operations/operation_screen.dart';
 import 'home_providers.dart';
 
+/// The shared menu actions, used by the Home top-bar menu and the More tab.
+void runHomeMenuAction(BuildContext context, WidgetRef ref, S s, String v) {
+  switch (v) {
+    case 'kyc':
+      openKycWizard(context, s.t('verifyId'));
+    case 'verify':
+      context.push('/verify');
+    case 'agents':
+      context.push('/agents');
+    case 'statement':
+      context.push('/statement');
+    case 'self':
+      context.push('/transfer', extra: const TransferArgs(toSelf: true));
+    case 'terms':
+      openLegalPage(context, Env.termsUrl);
+    case 'confidentiality':
+      openLegalPage(context, Env.confidentialityUrl);
+    case 'privacy':
+      openLegalPage(context, Env.privacyUrl);
+    case 'close':
+      openLegalPage(context, Env.accountClosureUrl);
+    case 'products':
+      context.push('/acao');
+    case 'holdings':
+      context.push('/acao/holdings');
+    case 'logout':
+      ref.read(authProvider.notifier).logout();
+    case 'lang':
+      final isEn = ref.read(localeProvider).languageCode == 'en';
+      ref.read(localeProvider.notifier).set(Locale(isEn ? 'fr' : 'en'));
+  }
+}
+
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -63,28 +96,7 @@ class HomeScreen extends ConsumerWidget {
                   }),
                   PopupMenuButton<String>(
                     tooltip: 'Menu',
-                    onSelected: (v) {
-                      if (v == 'kyc') openKycWizard(context, s.t('verifyId'));
-                      if (v == 'verify') context.push('/verify');
-                      if (v == 'agents') context.push('/agents');
-                      if (v == 'statement') context.push('/statement');
-                      if (v == 'self') {
-                        context.push('/transfer', extra: const TransferArgs(toSelf: true));
-                      }
-                      if (v == 'terms') openLegalPage(context, Env.termsUrl);
-                      if (v == 'confidentiality') openLegalPage(context, Env.confidentialityUrl);
-                      if (v == 'privacy') openLegalPage(context, Env.privacyUrl);
-                      if (v == 'close') openLegalPage(context, Env.accountClosureUrl);
-                      if (v == 'products') context.push('/acao');
-                      if (v == 'holdings') context.push('/acao/holdings');
-                      if (v == 'logout') ref.read(authProvider.notifier).logout();
-                      if (v == 'lang') {
-                        final isEn = ref.read(localeProvider).languageCode == 'en';
-                        ref
-                            .read(localeProvider.notifier)
-                            .set(Locale(isEn ? 'fr' : 'en'));
-                      }
-                    },
+                    onSelected: (v) => runHomeMenuAction(context, ref, s, v),
                     itemBuilder: (_) => [
                       const PopupMenuItem(value: 'verify', child: Text('Verify a receipt')),
                       PopupMenuItem(value: 'agents', child: Text(s.t('findAgent'))),

@@ -73,9 +73,20 @@ class S {
       'en': '{n} payment requests are waiting for you',
       'fr': '{n} demandes de paiement vous attendent',
     },
+    'home': {'en': 'Home', 'fr': 'Accueil'},
+    'finance': {'en': 'Finance', 'fr': 'Finance'},
+    'more': {'en': 'More', 'fr': 'Plus'},
     'betweenAccounts': {'en': 'Transfer between my accounts', 'fr': 'Virement entre mes comptes'},
+    'betweenAccountsHint': {
+      'en': 'Move money between your own accounts',
+      'fr': 'Transférez entre vos propres comptes',
+    },
     'statement': {'en': 'Statement', 'fr': 'Relevé'},
     'statements': {'en': 'Account statements', 'fr': 'Relevés de compte'},
+    'statementsHint': {
+      'en': 'Print a statement for any account',
+      'fr': 'Imprimez un relevé pour tout compte',
+    },
     'findAgent': {'en': 'Find an agent', 'fr': 'Trouver un agent'},
     'findAgentHint': {
       'en': 'Nearest branch or agent, with directions',

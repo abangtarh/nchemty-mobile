@@ -40,6 +40,11 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   and removes it on sign-out. Cyclos sends the pushes (its Firebase settings
   must use the same project). In-app: bell + Inbox (`/notifications`,
   payment requests via `/self/transactions?kinds=paymentRequest`).
+- **Navigation**: bottom bar (`features/home/root_shell.dart`, `RootShell` at
+  `/`): Home (dashboard) · Finance (ACAO areas + statements + self-transfer) ·
+  Inbox (badge) · More (full menu). Menu actions live in `runHomeMenuAction`
+  (home_screen.dart), shared by the Home top-bar menu and the More tab. Sub-pages
+  are pushed on top of the shell as before.
 - Cyclos is the single source of truth for balances; the app never computes them.
 - Stack: Riverpod 2.x, go_router 14, dio 5, flutter_secure_storage, local_auth,
   url_launcher, mobile_scanner, pdf, printing. EN/FR strings in `lib/core/l10n/strings.dart`.
