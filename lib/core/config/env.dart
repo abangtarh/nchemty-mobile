@@ -49,9 +49,9 @@ class Env {
   }
 
   /// Nchemty's web KYC wizard (selfie, liveness, document, OCR, face match).
-  /// Verify ID opens it in the in-app browser. Empty: Verify ID says it is
-  /// not available yet. Set with --dart-define=KYC_URL=https://...
-  static const kycUrl = String.fromEnvironment('KYC_URL');
+  /// Verify ID opens it in the in-app browser.
+  /// Override with --dart-define=KYC_URL=https://...
+  static const kycUrl = String.fromEnvironment('KYC_URL', defaultValue: 'https://kyc.nchemty.com');
 
   /// Legal pages linked from sign-in and the menu (store requirement).
   /// Override with --dart-define=TERMS_URL=... etc. if the addresses differ.

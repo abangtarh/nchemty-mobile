@@ -12,7 +12,7 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
 - **MoMo top-up / cash-out**: Cyclos custom operations run by the app
   (`cyclos_operations_api.dart`, `operation_screen.dart`). The old hub MoMo
   screens were removed.
-- **Verify ID**: opens Nchemty's web KYC wizard (`--dart-define=KYC_URL=...`)
+- **Verify ID**: opens Nchemty's web KYC wizard at `https://kyc.nchemty.com` (default; override `--dart-define=KYC_URL=...`)
   in the in-app browser (`features/kyc/kyc_launcher.dart`). No hub involved.
 - **Receipt verification**: public Cyclos custom web service
   `/run/verify-receipt` (`docs/cyclos/`).
