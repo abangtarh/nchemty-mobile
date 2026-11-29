@@ -62,6 +62,17 @@ class SharesInvestmentsScreen extends ConsumerWidget {
   final int initialTab;
 
   Future<void> _statement(BuildContext context, WidgetRef ref) async {
+    final ok = await ref
+        .read(authProvider.notifier)
+        .confirmIdentity('Unlock to open your shares & investments statement');
+    if (!ok) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Locked — not confirmed.')));
+      }
+      return;
+    }
+    if (!context.mounted) return;
     try {
       final api = ref.read(acaoApiProvider);
       AcaoShareStatement? shares;

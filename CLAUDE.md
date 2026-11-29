@@ -21,7 +21,11 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   `lib/data/acao/acao_api.dart`; screens in `lib/features/acao/`. The app signs
   in with the member's live Cyclos session (`POST /auth/cyclos-session`, Acao
   PR #2) — no second password. Member routes: savings products/accounts/
-  applications/early withdrawal, loan applications/loans/schedule. Loan rate is
+  applications/early withdrawal, loan applications/loans/schedule. A savings
+  account opens a detail view (`SavingsDetailScreen`, `/acao/savings/:id`) with
+  a per-account statement PDF (`savings_pdf.dart`); the statement and the
+  shares/investments statement are gated behind the device lock
+  (`AuthController.confirmIdentity`, biometric → phone PIN). Loan rate is
   set by Nchemty (`LOAN_DEFAULT_RATE_PA` on the server), not by the member.
   The old Payment Hub `/v1` client and the Cyclos "Services" list were removed.
 - **Shares & investments**: same ACAO hub, member routes `/shares/*` and

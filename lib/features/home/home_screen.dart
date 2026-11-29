@@ -203,6 +203,21 @@ class HomeScreen extends ConsumerWidget {
                   leading: const CircleAvatar(
                     backgroundColor: AppColors.goldLight,
                     foregroundColor: AppColors.greenDark,
+                    child: Icon(Icons.location_on_outlined),
+                  ),
+                  title: Text(s.t('findAgent'),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(s.t('findAgentHint')),
+                  trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+                  onTap: () => context.push('/agents'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: AppColors.goldLight,
+                    foregroundColor: AppColors.greenDark,
                     child: Icon(Icons.savings_outlined),
                   ),
                   title: Text(s.t('loansSavings'),
@@ -225,21 +240,6 @@ class HomeScreen extends ConsumerWidget {
                   subtitle: Text(s.t('sharesInvestmentsHint')),
                   trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
                   onTap: () => context.push('/acao/holdings'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: AppColors.goldLight,
-                    foregroundColor: AppColors.greenDark,
-                    child: Icon(Icons.location_on_outlined),
-                  ),
-                  title: Text(s.t('findAgent'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(s.t('findAgentHint')),
-                  trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
-                  onTap: () => context.push('/agents'),
                 ),
               ),
               const SizedBox(height: 24),

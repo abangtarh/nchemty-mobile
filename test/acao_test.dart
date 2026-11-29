@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nchemty_mobile/data/acao/acao_api.dart';
+import 'package:nchemty_mobile/features/acao/savings_pdf.dart';
 
 // Shapes returned by acao.nchemty.com (coop-platform src/api/router.js).
 void main() {
@@ -41,6 +42,22 @@ void main() {
     expect(a.isActive, isTrue);
     expect(a.accruedInterest, 37.5);
     expect(a.maturity, isNotNull);
+  });
+
+  test('savings statement PDF builds', () async {
+    final a = AcaoSavingsAccount.fromJson({
+      'id': 'a1',
+      'product_name': 'ACAO DailySaver',
+      'term_code': 'M12',
+      'status': 'active',
+      'principal': 12000,
+      'accrued_interest': 37.5,
+      'accrued_through': '2026-11-17',
+      'current_rate_pa': '6.5',
+    });
+    final bytes = await buildSavingsStatementPdf(memberName: 'Test Member', account: a);
+    expect(bytes.lengthInBytes, greaterThan(800));
+    expect(String.fromCharCodes(bytes.sublist(0, 5)), '%PDF-');
   });
 
   test('loan application with approval chain, and loan with schedule', () {

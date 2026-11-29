@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'data/cyclos/cyclos_qr_api.dart';
 import 'features/acao/acao_apply_screens.dart';
+import 'data/acao/acao_api.dart';
 import 'features/acao/savings_loans_screen.dart';
 import 'features/acao/shares_investments_screen.dart';
 import 'features/agents/find_agent_screen.dart';
@@ -81,6 +82,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             SharesInvestmentsScreen(initialTab: s.uri.queryParameters['tab'] == 'investments' ? 1 : 0),
       ),
       GoRoute(path: '/acao/savings/apply', builder: (_, __) => const SavingsApplyScreen()),
+      GoRoute(
+        path: '/acao/savings/:id',
+        builder: (_, s) => SavingsDetailScreen(
+          accountId: s.pathParameters['id']!,
+          initial: s.extra is AcaoSavingsAccount ? s.extra as AcaoSavingsAccount : null,
+        ),
+      ),
       GoRoute(path: '/acao/loans/apply', builder: (_, __) => const LoanApplyScreen()),
       GoRoute(
         path: '/acao/loans/:id',

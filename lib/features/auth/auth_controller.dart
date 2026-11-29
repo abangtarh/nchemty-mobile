@@ -214,6 +214,25 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  /// Re-authenticate the person for a sensitive action (viewing an account
+  /// statement, opening a savings/investment detail). Uses the device lock —
+  /// fingerprint or Face ID, with the phone's own PIN / pattern / password as
+  /// the fallback (biometricOnly is false). Returns true when confirmed.
+  /// If the phone has no lock at all, there is nothing to check against, so it
+  /// returns true rather than shutting the member out of their own records.
+  Future<bool> confirmIdentity(String reason) async {
+    try {
+      if (!await _localAuth.isDeviceSupported()) return true;
+      return await _localAuth.authenticate(
+        localizedReason: reason,
+        options: const AuthenticationOptions(stickyAuth: true),
+      );
+    } catch (_) {
+      // No enrolled biometric or credential to prompt: don't block access.
+      return true;
+    }
+  }
+
   /// 1. Reuse the stored session while Cyclos accepts it.
   /// 2. Otherwise open a new session with the Cyclos device PIN.
   /// 3. Only if that is impossible, ask for the password.

@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:printing/printing.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../data/acao/acao_api.dart';
+import '../auth/auth_controller.dart';
 import '../common/widgets.dart';
+import 'savings_pdf.dart';
 
 final acaoAccountsProvider = FutureProvider.autoDispose<List<AcaoSavingsAccount>>(
     (ref) => ref.watch(acaoApiProvider).savingsAccounts());
@@ -69,10 +72,7 @@ class SavingsLoansScreen extends StatelessWidget {
 
 // ── Savings ───────────────────────────────────────────────────────────────
 
-class _SavingsTab extends ConsumerWidget {
-  const _SavingsTab();
-
-  Future<void> _withdraw(BuildContext context, WidgetRef ref, AcaoSavingsAccount a) async {
+Future<void> _withdrawEarly(BuildContext context, WidgetRef ref, AcaoSavingsAccount a) async {
     final api = ref.read(acaoApiProvider);
     AcaoWithdrawalQuote q;
     try {
@@ -123,7 +123,10 @@ class _SavingsTab extends ConsumerWidget {
     } on ApiException catch (e) {
       if (context.mounted) showApiError(context, e);
     }
-  }
+}
+
+class _SavingsTab extends ConsumerWidget {
+  const _SavingsTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -160,44 +163,41 @@ class _SavingsTab extends ConsumerWidget {
                     for (final a in list)
                       Card(
                         margin: const EdgeInsets.only(bottom: 12),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(children: [
-                                Expanded(
-                                  child: Text('${a.productName} · ${a.termCode}',
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                                ),
-                                _chip(a.status),
-                              ]),
-                              const SizedBox(height: 6),
-                              SummaryRow('Contributed', Money.xaf(a.principal), strong: true),
-                              SummaryRow(
-                                  'Interest accrued',
-                                  a.accruedThrough == null
-                                      ? '${Money.xaf(a.accruedInterest)} (starts after day 1)'
-                                      : '${Money.xaf(a.accruedInterest)} (to ${a.accruedThrough})'),
-                              SummaryRow('Rate this year',
-                                  a.currentRatePa == null ? 'Not yet published' : '${a.currentRatePa}% p.a.'),
-                              if (a.termStart != null) SummaryRow('Started', _df.format(a.termStart!)),
-                              if (a.maturity != null) SummaryRow('Matures', _df.format(a.maturity!)),
-                              if (a.status == 'matured' && a.payoutPrincipal != null)
-                                SummaryRow('Paid out',
-                                    '${Money.xaf(a.payoutPrincipal!)} + ${Money.xaf(a.payoutInterest ?? 0)} interest'),
-                              if (a.status == 'closed' && a.payoutPrincipal != null)
-                                SummaryRow('Withdrawn early',
-                                    '${Money.xaf((a.payoutPrincipal ?? 0) + (a.payoutInterest ?? 0))} (${Money.xaf(a.penaltyForfeited ?? 0)} forfeited)'),
-                              if (a.isActive)
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: () => _withdraw(context, ref, a),
-                                    child: const Text('Withdraw early…'),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () async {
+                            await context.push('/acao/savings/${Uri.encodeComponent(a.id)}', extra: a);
+                            ref.invalidate(acaoAccountsProvider);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(children: [
+                                  Expanded(
+                                    child: Text('${a.productName} · ${a.termCode}',
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                                   ),
-                                ),
-                            ],
+                                  _chip(a.status),
+                                ]),
+                                const SizedBox(height: 6),
+                                SummaryRow('Contributed', Money.xaf(a.principal), strong: true),
+                                SummaryRow(
+                                    'Interest accrued',
+                                    a.accruedThrough == null
+                                        ? '${Money.xaf(a.accruedInterest)} (starts after day 1)'
+                                        : '${Money.xaf(a.accruedInterest)} (to ${a.accruedThrough})'),
+                                const SizedBox(height: 6),
+                                Row(children: [
+                                  Text('View & statement',
+                                      style: TextStyle(
+                                          color: AppColors.greenDark.withValues(alpha: 0.9),
+                                          fontWeight: FontWeight.w600)),
+                                  const Icon(Icons.chevron_right, color: AppColors.muted),
+                                ]),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -397,3 +397,124 @@ class AcaoLoanDetailScreen extends ConsumerWidget {
 
 final _loanProvider =
     FutureProvider.autoDispose.family<AcaoLoan, String>((ref, id) => ref.watch(acaoApiProvider).loan(id));
+
+/// Gate a sensitive action behind the device lock (fingerprint / Face ID,
+/// phone PIN fallback). Returns true when the person confirms.
+Future<bool> _unlock(BuildContext context, WidgetRef ref, String reason) async {
+  final ok = await ref.read(authProvider.notifier).confirmIdentity(reason);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Locked — not confirmed.')));
+  }
+  return ok;
+}
+
+/// One savings account: full summary, a device-lock–protected statement (PDF),
+/// and early withdrawal. Reads the live account from the list so it stays in
+/// step after a withdrawal; falls back to the tapped account while loading.
+class SavingsDetailScreen extends ConsumerWidget {
+  const SavingsDetailScreen({super.key, required this.accountId, this.initial});
+  final String accountId;
+  final AcaoSavingsAccount? initial;
+
+  Future<void> _statement(BuildContext context, WidgetRef ref, AcaoSavingsAccount a) async {
+    if (!await _unlock(context, ref, 'Unlock to open your savings statement')) return;
+    if (!context.mounted) return;
+    try {
+      final name = ref.read(authProvider).user?.display ?? 'Nchemty member';
+      final bytes = await buildSavingsStatementPdf(memberName: name, account: a);
+      await Printing.sharePdf(bytes: bytes, filename: 'nchemty-savings-${a.id}.pdf');
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not build the statement: $e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accounts = ref.watch(acaoAccountsProvider);
+    AcaoSavingsAccount? a = initial;
+    final list = accounts.valueOrNull;
+    if (list != null) {
+      for (final x in list) {
+        if (x.id == accountId) {
+          a = x;
+          break;
+        }
+      }
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Savings account')),
+      body: a == null
+          ? (accounts.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : const Center(
+                  child: Text('Account not found.', style: TextStyle(color: AppColors.muted))))
+          : _content(context, ref, a),
+    );
+  }
+
+  Widget _content(BuildContext context, WidgetRef ref, AcaoSavingsAccount a) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text('${a.productName} · ${a.termCode}',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            _chip(a.status),
+          ]),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SummaryRow('Contributed', Money.xaf(a.principal), strong: true),
+                  SummaryRow(
+                      'Interest accrued',
+                      a.accruedThrough == null
+                          ? '${Money.xaf(a.accruedInterest)} (starts after day 1)'
+                          : '${Money.xaf(a.accruedInterest)} (to ${a.accruedThrough})'),
+                  SummaryRow('Rate this year',
+                      a.currentRatePa == null ? 'Not yet published' : '${a.currentRatePa}% p.a.'),
+                  if (a.termStart != null) SummaryRow('Started', _df.format(a.termStart!)),
+                  if (a.maturity != null) SummaryRow('Matures', _df.format(a.maturity!)),
+                  if (a.status == 'matured' && a.payoutPrincipal != null)
+                    SummaryRow('Paid out',
+                        '${Money.xaf(a.payoutPrincipal!)} + ${Money.xaf(a.payoutInterest ?? 0)} interest'),
+                  if (a.status == 'closed' && a.payoutPrincipal != null) ...[
+                    SummaryRow('Withdrawn early',
+                        Money.xaf((a.payoutPrincipal ?? 0) + (a.payoutInterest ?? 0))),
+                    SummaryRow('Penalty forfeited', Money.xaf(a.penaltyForfeited ?? 0)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => _statement(context, ref, a),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('Statement (PDF)'),
+          ),
+          if (a.isActive) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () async {
+                await _withdrawEarly(context, ref, a);
+                ref.invalidate(acaoAccountsProvider);
+              },
+              child: const Text('Withdraw early…'),
+            ),
+          ],
+          const SizedBox(height: 16),
+          const Text(
+              'The statement is protected by your phone lock. It summarises the account; '
+              'for a full transaction history, contact your branch.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        ],
+      );
+}
