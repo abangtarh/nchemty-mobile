@@ -51,6 +51,12 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   first; and shows a type selector when more than one applies. Profile-based
   availability is a Cyclos per-group permission matter. Tickets keep the
   payee's receive type; this applies to easy invoices only.
+- **Forgot password**: sign-in screen has a "Forgot password?" link that opens
+  Cyclos's own forgotten-password web page in the in-app browser
+  (`Env.forgotPasswordUrl`, default `<Cyclos web host>/forgot-password`;
+  override with `--dart-define=FORGOT_PASSWORD_URL=...`, `off` to hide).
+  Reset is done on Cyclos (identifier, e-mail/SMS code, captcha, security
+  question) — no native reset flow, to avoid guessing endpoints/captcha.
 - **Push notifications**: Firebase project `nchemty-d07fd` (same as the old
   published apps). Options in `lib/core/push/firebase_options.dart`; the app
   registers its FCM token with Cyclos (`/firebase/fcm-tokens`) after sign-in

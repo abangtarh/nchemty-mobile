@@ -73,6 +73,7 @@ class S {
       'en': '{n} payment requests are waiting for you',
       'fr': '{n} demandes de paiement vous attendent',
     },
+    'forgotPassword': {'en': 'Forgot password?', 'fr': 'Mot de passe oublié ?'},
     'home': {'en': 'Home', 'fr': 'Accueil'},
     'finance': {'en': 'Finance', 'fr': 'Finance'},
     'more': {'en': 'More', 'fr': 'Plus'},

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/env.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/storage/secure_store.dart';
 import '../../core/theme/app_theme.dart';
@@ -124,6 +125,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       strokeWidth: 2.5, color: Colors.white))
                               : Text(s.t('signIn')),
                         ),
+                        if (Env.forgotPasswordUrl.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => openLegalPage(context, Env.forgotPasswordUrl),
+                              child: Text(s.t('forgotPassword')),
+                            ),
+                          ),
                       ],
                     ),
                   ),

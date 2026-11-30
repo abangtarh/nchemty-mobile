@@ -39,6 +39,22 @@ class Env {
   /// else the first type. Set with --dart-define=QR_PREFERRED_PAYMENT_TYPE=...
   static const qrPreferredPaymentType = String.fromEnvironment('QR_PREFERRED_PAYMENT_TYPE');
 
+  static const _forgotPasswordDefine = String.fromEnvironment('FORGOT_PASSWORD_URL');
+
+  /// Cyclos's own "forgotten password" web page, opened in the in-app browser
+  /// from the sign-in screen. Cyclos handles the reset there (identifier,
+  /// e-mail/SMS code, captcha, security question as configured). Defaults to
+  /// `<Cyclos web host>/forgot-password` (the cyclos4-ui route); override with
+  /// --dart-define=FORGOT_PASSWORD_URL=... or `off` to hide the link.
+  static String get forgotPasswordUrl {
+    if (_forgotPasswordDefine == 'off') return '';
+    if (_forgotPasswordDefine.isNotEmpty) return _forgotPasswordDefine;
+    final api = Uri.parse(cyclosBaseUrl);
+    final segs = api.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segs.isNotEmpty && segs.last == 'api') segs.removeLast();
+    return api.replace(pathSegments: [...segs, 'forgot-password']).toString();
+  }
+
   static const _receiptVerifyDefine = String.fromEnvironment('RECEIPT_VERIFY_URL');
 
   /// Public Cyclos custom web service that verifies a receipt
