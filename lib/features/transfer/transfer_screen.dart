@@ -119,7 +119,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
   Future<void> _init() => _run(() async {
         final d = await _api.paymentData();
         if (d.accounts.isEmpty) {
-          throw ApiException('You have no account that can make payments.');
+          throw ApiException(tr('You have no account that can make payments.', 'Vous n\'avez aucun compte pouvant effectuer des paiements.'));
         }
         final preferred = ref.read(mainAccountProvider).valueOrNull;
         if (!mounted) return;
@@ -215,8 +215,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
       final u = await located(l);
       if (u != null) return (user: u, locator: l);
     }
-    throw ApiException(
-        'No member found with this ${type.name.toLowerCase()}. Check it and try again.');
+    throw ApiException(tr('No member found with this ${type.name.toLowerCase()}. Check it and try again.', 'Aucun membre trouvé avec ce ${type.name.toLowerCase()}. Vérifiez-le et réessayez.'));
   }
 
 
@@ -256,14 +255,13 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
         _rules = null;
       });
       if (_toSelf) {
-        throw ApiException(
-            'No transfer to your other accounts is enabled from this account. Choose another account.');
+        throw ApiException(tr('No transfer to your other accounts is enabled from this account. Choose another account.', 'Aucun virement vers vos autres comptes n\'est activé depuis ce compte. Choisissez un autre compte.'));
       }
       if (_payee != null && _allTypes.isNotEmpty) {
-        throw ApiException('This account cannot pay this member. Choose another account.');
+        throw ApiException(tr('This account cannot pay this member. Choose another account.', 'Ce compte ne peut pas payer ce membre. Choisissez un autre compte.'));
       }
       if (_payee != null) {
-        throw ApiException('You have no payment type that can pay this member.');
+        throw ApiException(tr('You have no payment type that can pay this member.', 'Aucun type de paiement ne permet de payer ce membre.'));
       }
       return;
     }
@@ -367,11 +365,11 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
       context: context,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.check_circle, color: AppColors.credit, size: 48),
-        title: Text(immediate ? s.t('success') : 'Payment scheduled'),
-        content: Text('${Money.xaf(p.amount)} to $_recipient\nReference: $tx'),
+        title: Text(immediate ? s.t('success') : tr('Payment scheduled', 'Paiement programmé')),
+        content: Text(tr('${Money.xaf(p.amount)} to $_recipient\nReference: $tx', '${Money.xaf(p.amount)} à $_recipient\nRéférence : $tx')),
         actions: [
           if (immediate)
-            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('View receipt')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('View receipt', 'Voir le reçu'))),
           FilledButton(onPressed: () => Navigator.pop(c, false), child: Text(s.t('done'))),
         ],
       ),
@@ -387,7 +385,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
 
   /// Who/where the money goes, for the review and the success message.
   String get _recipient => _toSelf
-      ? 'your ${_type?.toName ?? 'other account'}'
+      ? '${tr('your', 'votre')} ${_type?.toName ?? tr('other account', 'autre compte')}'
       : (_preview?.recipient.isNotEmpty == true ? _preview!.recipient : _payee?.display ?? '');
 
   Future<void> _pickDate() async {
@@ -424,7 +422,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                       DropdownButtonFormField<Account>(
                         initialValue: _from,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'From account'),
+                        decoration: InputDecoration(labelText: tr('From account', 'Compte débité')),
                         items: [
                           for (final a in _accounts)
                             DropdownMenuItem(
@@ -446,13 +444,13 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                     // Mode: to a member / between my accounts (if Cyclos enables it)
                     if (_selfTypes.isNotEmpty && widget.args?.payee == null) ...[
                       SegmentedButton<bool>(
-                        segments: const [
+                        segments: [
                           ButtonSegment(
-                              value: false, icon: Icon(Icons.person_outline), label: Text('To a member')),
+                              value: false, icon: const Icon(Icons.person_outline), label: Text(tr('To a member', 'À un membre'))),
                           ButtonSegment(
                               value: true,
-                              icon: Icon(Icons.swap_horiz),
-                              label: Text('My accounts')),
+                              icon: const Icon(Icons.swap_horiz),
+                              label: Text(tr('My accounts', 'Mes comptes'))),
                         ],
                         selected: {_toSelf},
                         onSelectionChanged: locked ? null : (v) => _setMode(v.first),
@@ -466,7 +464,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                         key: ValueKey('self-${_from?.id}'),
                         initialValue: _types.contains(_type) ? _type : null,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'To account'),
+                        decoration: InputDecoration(labelText: tr('To account', 'Compte crédité')),
                         items: [
                           for (final t in _types)
                             DropdownMenuItem(
@@ -499,9 +497,9 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                           ),
                           title: Text(_payee!.display,
                               style: const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text(_payee!.subtitle ?? 'Payee'),
+                          subtitle: Text(_payee!.subtitle ?? tr('Payee', 'Bénéficiaire')),
                           trailing: IconButton(
-                            tooltip: 'Change payee',
+                            tooltip: tr('Change payee', 'Changer de bénéficiaire'),
                             icon: const Icon(Icons.close),
                             onPressed: locked
                                 ? null
@@ -523,7 +521,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                         key: ValueKey(_from?.id),
                         initialValue: _type,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Transfer type'),
+                        decoration: InputDecoration(labelText: tr('Transfer type', 'Type de virement')),
                         items: [
                           for (final t in _types)
                             DropdownMenuItem(value: t, child: Text(t.name)),
@@ -532,7 +530,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                       ),
                     ] else if (!_toSelf && _type != null) ...[
                       const SizedBox(height: 8),
-                      Text('Transfer type: ${_type!.name}',
+                      Text('${tr('Transfer type', 'Type de virement')} : ${_type!.name}',
                           style: const TextStyle(color: AppColors.muted)),
                     ],
 
@@ -547,7 +545,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                         style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                         decoration: InputDecoration(labelText: s.t('amount')),
                         validator: (v) =>
-                            (Money.fromInput(v ?? '') ?? 0) <= 0 ? 'Enter an amount' : null,
+                            (Money.fromInput(v ?? '') ?? 0) <= 0 ? tr('Enter an amount', 'Saisissez un montant') : null,
                       ),
                       if (descriptionMode != 'disabled') ...[
                         const SizedBox(height: 16),
@@ -557,17 +555,17 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                           maxLength: 100,
                           decoration: InputDecoration(
                               labelText: descriptionMode == 'required'
-                                  ? 'Description'
+                                  ? tr('Description', 'Description')
                                   : s.t('note')),
                           validator: (v) => descriptionMode == 'required' &&
                                   (v == null || v.trim().isEmpty)
-                              ? 'A description is required'
+                              ? tr('A description is required', 'Une description est requise')
                               : null,
                         ),
                       ],
                       if (_When.values.where(_allowed).length > 1) ...[
                         const SizedBox(height: 8),
-                        const Text('When', style: TextStyle(fontWeight: FontWeight.w700)),
+                        Text(tr('When', 'Quand'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -576,10 +574,10 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                             for (final w in _When.values.where(_allowed))
                               ChoiceChip(
                                 label: Text(switch (w) {
-                                  _When.now => 'Now',
-                                  _When.onDate => 'On a date',
-                                  _When.installments => 'Instalments',
-                                  _When.recurring => 'Recurring',
+                                  _When.now => tr('Now', 'Maintenant'),
+                                  _When.onDate => tr('On a date', 'À une date'),
+                                  _When.installments => tr('Instalments', 'Versements'),
+                                  _When.recurring => tr('Recurring', 'Récurrent'),
                                 }),
                                 selected: _when == w,
                                 onSelected: locked ? null : (_) => setState(() => _when = w),
@@ -592,8 +590,8 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                             onPressed: locked ? null : _pickDate,
                             icon: const Icon(Icons.event),
                             label: Text(_date == null
-                                ? (_when == _When.recurring ? 'Starting today' : 'Choose date')
-                                : '${_when == _When.recurring ? 'Starting' : 'On'} ${DateFormat('d MMM y').format(_date!)}'),
+                                ? (_when == _When.recurring ? tr('Starting today', 'À partir d\'aujourd\'hui') : tr('Choose date', 'Choisir une date'))
+                                : '${_when == _When.recurring ? tr('Starting', 'À partir du') : tr('On', 'Le')} ${DateFormat('d MMM y').format(_date!)}'),
                           ),
                         ],
                         if (_when == _When.installments) ...[
@@ -604,11 +602,11 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                             keyboardType: TextInputType.number,
                             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                             decoration: InputDecoration(
-                                labelText: 'Number of monthly instalments (max ${rules.maxInstallments})'),
+                                labelText: tr('Number of monthly instalments (max ${rules.maxInstallments})', 'Nombre de versements mensuels (max ${rules.maxInstallments})')),
                             validator: (v) {
                               final n = int.tryParse(v ?? '') ?? 0;
                               return n < 2 || n > rules.maxInstallments
-                                  ? 'Between 2 and ${rules.maxInstallments}'
+                                  ? tr('Between 2 and ${rules.maxInstallments}', 'Entre 2 et ${rules.maxInstallments}')
                                   : null;
                             },
                           ),
@@ -616,7 +614,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                         if (_when == _When.recurring) ...[
                           const SizedBox(height: 12),
                           Row(children: [
-                            const Text('Every '),
+                            Text(tr('Every ', 'Tous les ')),
                             SizedBox(
                               width: 56,
                               child: TextFormField(
@@ -630,17 +628,17 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                             const SizedBox(width: 8),
                             DropdownButton<String>(
                               value: _unit,
-                              items: const [
-                                DropdownMenuItem(value: 'days', child: Text('days')),
-                                DropdownMenuItem(value: 'weeks', child: Text('weeks')),
-                                DropdownMenuItem(value: 'months', child: Text('months')),
+                              items: [
+                                DropdownMenuItem(value: 'days', child: Text(tr('days', 'jours'))),
+                                DropdownMenuItem(value: 'weeks', child: Text(tr('weeks', 'semaines'))),
+                                DropdownMenuItem(value: 'months', child: Text(tr('months', 'mois'))),
                               ],
                               onChanged: locked ? null : (u) => setState(() => _unit = u!),
                             ),
                           ]),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('Until I cancel it'),
+                            title: Text(tr('Until I cancel it', 'Jusqu\'à annulation')),
                             value: _untilCancelled,
                             onChanged: locked ? null : (v) => setState(() => _untilCancelled = v),
                           ),
@@ -650,9 +648,9 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                               enabled: !locked,
                               keyboardType: TextInputType.number,
                               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                              decoration: const InputDecoration(labelText: 'Number of payments'),
+                              decoration: InputDecoration(labelText: tr('Number of payments', 'Nombre de paiements')),
                               validator: (v) =>
-                                  (int.tryParse(v ?? '') ?? 0) < 2 ? 'At least 2' : null,
+                                  (int.tryParse(v ?? '') ?? 0) < 2 ? tr('At least 2', 'Au moins 2') : null,
                             ),
                         ],
                       ],
@@ -665,8 +663,8 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                           child: Column(children: [
-                            SummaryRow('To', _toSelf ? (_type?.toName ?? 'My account') : p.recipient),
-                            if (p.paymentTypeName != null) SummaryRow('Type', p.paymentTypeName!),
+                            SummaryRow(tr('To', 'À'), _toSelf ? (_type?.toName ?? tr('My account', 'Mon compte')) : p.recipient),
+                            if (p.paymentTypeName != null) SummaryRow(tr('Type', 'Type'), p.paymentTypeName!),
                             SummaryRow(s.t('amount'), Money.xaf(p.amount)),
                             SummaryRow(s.t('fee'), Money.xaf(p.fees)),
                             SummaryRow(s.t('total'), Money.xaf(p.totalAmount), strong: true),
@@ -683,7 +681,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                       const SizedBox(height: 12),
                       Text(
                         _error!.isWrongConfirmation
-                            ? 'Wrong PIN or code. Please try again.'
+                            ? tr('Wrong PIN or code. Please try again.', 'Code ou PIN incorrect. Veuillez réessayer.')
                             : _error!.message,
                         style: const TextStyle(color: AppColors.debit),
                       ),
@@ -692,7 +690,7 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                           alignment: Alignment.centerLeft,
                           child: TextButton(
                             onPressed: () => showApiError(context, _error!),
-                            child: const Text('Details'),
+                            child: Text(tr('Details', 'Détails')),
                           ),
                         ),
                     ],
@@ -705,12 +703,12 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
                                 width: 22,
                                 height: 22,
                                 child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                            : Text(p == null ? 'Review' : '${s.t('confirm')} ${Money.xaf(p.amount)}'),
+                            : Text(p == null ? tr('Review', 'Vérifier') : '${s.t('confirm')} ${Money.xaf(p.amount)}'),
                       ),
                     if (p != null)
                       TextButton(
                         onPressed: _busy ? null : () => setState(() => _preview = null),
-                        child: const Text('Change'),
+                        child: Text(tr('Change', 'Modifier')),
                       ),
                   ],
                 ),
@@ -790,7 +788,7 @@ class _PayeeSearchState extends State<_PayeeSearch> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (types.length > 1) ...[
-          const Text('Send to', style: TextStyle(color: AppColors.muted)),
+          Text(tr('Send to', 'Envoyer à'), style: const TextStyle(color: AppColors.muted)),
           const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -820,7 +818,7 @@ class _PayeeSearchState extends State<_PayeeSearch> {
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _submit(),
           decoration: InputDecoration(
-            labelText: "Recipient's ${m.name.toLowerCase()}",
+            labelText: tr("Recipient's ${m.name.toLowerCase()}", 'Le ${m.name.toLowerCase()} du bénéficiaire'),
             hintText: m.example ?? m.mask,
             prefixIcon: Icon(_icon(m)),
           ),
@@ -829,7 +827,7 @@ class _PayeeSearchState extends State<_PayeeSearch> {
         FilledButton.icon(
           onPressed: widget.enabled && _ctrl.text.trim().isNotEmpty ? _submit : null,
           icon: const Icon(Icons.person_search),
-          label: const Text('Find recipient'),
+          label: Text(tr('Find recipient', 'Trouver le bénéficiaire')),
         ),
       ],
     );
