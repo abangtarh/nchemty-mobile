@@ -52,7 +52,7 @@ Future<void> _done(BuildContext context, String title, String body) => showDialo
         icon: const Icon(Icons.check_circle, color: AppColors.credit, size: 40),
         title: Text(title),
         content: Text(body),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK', 'OK')))],
       ),
     );
 
@@ -69,7 +69,7 @@ class SharesInvestmentsScreen extends ConsumerWidget {
     if (!ok) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Locked — not confirmed.')));
+            .showSnackBar(SnackBar(content: Text(tr('Locked — not confirmed.', 'Verrouillé — non confirmé.'))));
       }
       return;
     }
@@ -98,7 +98,7 @@ class SharesInvestmentsScreen extends ConsumerWidget {
         initialIndex: initialTab,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Shares & investments'),
+            title: Text(tr('Shares & investments', 'Parts sociales et placements')),
             actions: [
               IconButton(
                 tooltip: 'Statement (PDF)',
@@ -141,14 +141,13 @@ class _SharesTab extends ConsumerWidget {
     final agreed = await acknowledgeTerms(
       context,
       ref,
-      title: 'Share purchase terms',
-      confirmLabel: 'Agree & request',
+      title: tr('Share purchase terms', 'Conditions d\'achat de parts'),
+      confirmLabel: tr('Agree & request', 'Accepter et demander'),
       points: [
-        'You are requesting ${r.$2} unit(s) of ${r.$1.code}.',
-        'Shares are a long-term member stake, not a deposit. Their value and any '
-            'dividends depend on the cooperative\'s performance and are not guaranteed.',
-        'The unit price and any fees are set by Nchemty.',
-        'Nothing is taken from your account until Nchemty approves the request.',
+        tr('You are requesting ${r.$2} unit(s) of ${r.$1.code}.', 'Vous demandez ${r.$2} part(s) de ${r.$1.code}.'),
+        tr('Shares are a long-term member stake, not a deposit. Their value and any dividends depend on the cooperative\'s performance and are not guaranteed.', 'Les parts sociales sont une participation de long terme, pas un dépôt. Leur valeur et les dividendes éventuels dépendent des résultats de la coopérative et ne sont pas garantis.'),
+        tr('The unit price and any fees are set by Nchemty.', 'Le prix unitaire et les frais éventuels sont fixés par Nchemty.'),
+        tr('Nothing is taken from your account until Nchemty approves the request.', 'Rien n\'est prélevé sur votre compte tant que Nchemty n\'a pas approuvé la demande.'),
       ],
     );
     if (!agreed || !context.mounted) return;
@@ -211,7 +210,7 @@ class _SharesTab extends ConsumerWidget {
               FilledButton.icon(
                 onPressed: () => _buy(context, ref),
                 icon: const Icon(Icons.add_chart),
-                label: const Text('Buy shares'),
+                label: Text(tr('Buy shares', 'Acheter des parts')),
               ),
               const SizedBox(height: 16),
               if (held.isEmpty)
@@ -290,7 +289,7 @@ class _SharesTab extends ConsumerWidget {
                         : TextButton.icon(
                             onPressed: () => _certificate(context, ref, m.certificateNo!),
                             icon: const Icon(Icons.workspace_premium_outlined, size: 18),
-                            label: const Text('Certificate'),
+                            label: Text(tr('Certificate', 'Certificat')),
                           ),
                   ),
               ],
@@ -366,7 +365,7 @@ class _BuySheetState extends State<_BuySheet> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: units >= 1 ? () => Navigator.pop(context, (_cls, units)) : null,
-            child: const Text('Send request'),
+            child: Text(tr('Send request', 'Envoyer la demande')),
           ),
         ],
       ),
@@ -402,14 +401,13 @@ class _InvestmentsTab extends ConsumerWidget {
     final agreed = await acknowledgeTerms(
       context,
       ref,
-      title: 'Investment terms',
-      confirmLabel: 'Agree & request',
+      title: tr('Investment terms', 'Conditions de placement'),
+      confirmLabel: tr('Agree & request', 'Accepter et demander'),
       points: [
-        'You are investing ${Money.xaf(r.$2)} in ${r.$1.code} at ${r.$1.ratePa}% p.a. for ${r.$1.termMonths} months.',
-        'Your capital is committed for the term. Closing early forfeits '
-            '${r.$1.penaltyPct}% of the interest not yet paid.',
-        'Returns are at the stated rate and are confirmed by Nchemty.',
-        'Nothing is taken from your account until Nchemty approves the request.',
+        tr('You are investing ${Money.xaf(r.$2)} in ${r.$1.code} at ${r.$1.ratePa}% p.a. for ${r.$1.termMonths} months.', 'Vous placez ${Money.xaf(r.$2)} dans ${r.$1.code} à ${r.$1.ratePa}% p.a. pour ${r.$1.termMonths} mois.'),
+        tr('Your capital is committed for the term. Closing early forfeits ${r.$1.penaltyPct}% of the interest not yet paid.', 'Votre capital est engagé pour la durée. Une clôture anticipée fait perdre ${r.$1.penaltyPct}% des intérêts non encore versés.'),
+        tr('Returns are at the stated rate and are confirmed by Nchemty.', 'Les rendements sont au taux indiqué et confirmés par Nchemty.'),
+        tr('Nothing is taken from your account until Nchemty approves the request.', 'Rien n\'est prélevé sur votre compte tant que Nchemty n\'a pas approuvé la demande.'),
       ],
     );
     if (!agreed || !context.mounted) return;
@@ -429,11 +427,11 @@ class _InvestmentsTab extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Cancel this request?'),
+        title: Text(tr('Cancel this request?', 'Annuler cette demande ?')),
         content: Text('${i.productName}: ${Money.xaf(i.amount)}'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Cancel request')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Keep it', 'Conserver'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Cancel request', 'Annuler la demande'))),
         ],
       ),
     );
@@ -450,16 +448,16 @@ class _InvestmentsTab extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Close this investment early?'),
+        title: Text(tr('Close this investment early?', 'Clôturer ce placement par anticipation ?')),
         content: const Text(
             'You get your capital back plus interest earned and not yet paid, less the early-closing penalty. '
             'The cooperative approves early closings.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Keep it', 'Conserver'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.debit),
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('Ask to close'),
+            child: Text(tr('Ask to close', 'Demander la clôture')),
           ),
         ],
       ),
@@ -491,7 +489,7 @@ class _InvestmentsTab extends ConsumerWidget {
           FilledButton.icon(
             onPressed: () => _invest(context, ref),
             icon: const Icon(Icons.trending_up),
-            label: const Text('Invest'),
+            label: Text(tr('Invest', 'Placer')),
           ),
           const SizedBox(height: 16),
           ...data.when<List<Widget>>(
@@ -544,9 +542,9 @@ class _InvestmentsTab extends ConsumerWidget {
                               ),
                             Wrap(alignment: WrapAlignment.end, children: [
                               if (i.status == 'requested')
-                                TextButton(onPressed: () => _cancel(context, ref, i), child: const Text('Cancel request')),
+                                TextButton(onPressed: () => _cancel(context, ref, i), child: Text(tr('Cancel request', 'Annuler la demande'))),
                               if (i.status == 'active' && i.earlyExit && !i.exitRequested)
-                                TextButton(onPressed: () => _exit(context, ref, i), child: const Text('Close early…')),
+                                TextButton(onPressed: () => _exit(context, ref, i), child: Text(tr('Close early…', 'Clôturer par anticipation…'))),
                             ]),
                           ]),
                         ),
@@ -631,7 +629,7 @@ class _InvestSheetState extends State<_InvestSheet> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: valid ? () => Navigator.pop(context, (_p, amount)) : null,
-              child: const Text('Send request'),
+              child: Text(tr('Send request', 'Envoyer la demande')),
             ),
           ],
         ),

@@ -66,7 +66,7 @@ class SavingsLoansScreen extends StatelessWidget {
         initialIndex: initialTab,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Savings & loans'),
+            title: Text(tr('Savings & loans', 'Épargne et prêts')),
             bottom: const TabBar(tabs: [Tab(text: 'Savings'), Tab(text: 'Loans')]),
           ),
           body: const TabBarView(children: [_SavingsTab(), _LoansTab()]),
@@ -109,9 +109,9 @@ Future<void> _withdrawEarly(BuildContext context, WidgetRef ref, AcaoSavingsAcco
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppColors.debit),
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Confirm withdrawal'),
+              child: Text(tr('Confirm withdrawal', 'Confirmer le retrait')),
             ),
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel', 'Annuler'))),
           ],
         ),
       ),
@@ -149,7 +149,7 @@ class _SavingsTab extends ConsumerWidget {
               ref.invalidate(acaoAccountsProvider);
             },
             icon: const Icon(Icons.savings_outlined),
-            label: const Text('Open a savings account'),
+            label: Text(tr('Open a savings account', 'Ouvrir un compte d'épargne')),
           ),
           const SizedBox(height: 16),
           ...accounts.when<List<Widget>>(
@@ -237,7 +237,7 @@ class _LoansTab extends ConsumerWidget {
               ref.invalidate(acaoApplicationsProvider);
             },
             icon: const Icon(Icons.request_page_outlined),
-            label: const Text('Apply for a loan'),
+            label: Text(tr('Apply for a loan', 'Demander un prêt')),
           ),
           const SizedBox(height: 20),
           const Text('My loans', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
@@ -351,7 +351,7 @@ class AcaoLoanDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final loan = ref.watch(_loanProvider(loanId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Loan')),
+      appBar: AppBar(title: Text(tr('Loan', 'Prêt'))),
       body: loan.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) =>
@@ -408,7 +408,7 @@ Future<bool> _unlock(BuildContext context, WidgetRef ref, String reason) async {
   final ok = await ref.read(authProvider.notifier).confirmIdentity(reason);
   if (!ok && context.mounted) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Locked — not confirmed.')));
+        .showSnackBar(SnackBar(content: Text(tr('Locked — not confirmed.', 'Verrouillé — non confirmé.'))));
   }
   return ok;
 }
@@ -417,10 +417,10 @@ Future<bool> _unlock(BuildContext context, WidgetRef ref, String reason) async {
 /// and early withdrawal. Reads the live account from the list so it stays in
 /// step after a withdrawal; falls back to the tapped account while loading.
 String _freqLabel(String f) => switch (f) {
-      'once' => 'One-off',
-      'daily' => 'Daily',
-      'weekly' => 'Weekly',
-      'monthly' => 'Monthly',
+      'once' => tr('One-off', 'Unique'),
+      'daily' => tr('Daily', 'Quotidien'),
+      'weekly' => tr('Weekly', 'Hebdomadaire'),
+      'monthly' => tr('Monthly', 'Mensuel'),
       _ => f,
     };
 
@@ -457,7 +457,7 @@ class SavingsDetailScreen extends ConsumerWidget {
 
   Future<void> _deposit(BuildContext context, WidgetRef ref, AcaoSavingsAccount a) async {
     final amount = await _amountSheet(context,
-        title: 'Deposit into savings', hint: 'Amount', ceiling: a.depositCeiling);
+        title: tr('Deposit into savings', 'Dépôt sur l\'épargne'), hint: tr('Amount', 'Montant'), ceiling: a.depositCeiling);
     if (amount == null || !context.mounted) return;
     if (!await _unlock(context, ref, 'Confirm the deposit')) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -481,7 +481,7 @@ class SavingsDetailScreen extends ConsumerWidget {
       await ref.read(acaoApiProvider).retryDeposit(id);
       ref.invalidate(acaoDepositsProvider(accountId));
       ref.invalidate(acaoAccountsProvider);
-      messenger.showSnackBar(const SnackBar(content: Text('Deposit sent again.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Deposit sent again.', 'Dépôt renvoyé.'))));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -505,7 +505,7 @@ class SavingsDetailScreen extends ConsumerWidget {
             endOn: res.endOn,
           );
       ref.invalidate(acaoSchedulesProvider(a.id));
-      messenger.showSnackBar(const SnackBar(content: Text('Standing order set up.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Standing order set up.', 'Ordre permanent créé.'))));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -540,7 +540,7 @@ class SavingsDetailScreen extends ConsumerWidget {
       }
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Savings account')),
+      appBar: AppBar(title: Text(tr('Savings account', 'Compte d'épargne'))),
       body: a == null
           ? (accounts.isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -600,7 +600,7 @@ class SavingsDetailScreen extends ConsumerWidget {
               child: FilledButton.icon(
                 onPressed: () => _deposit(context, ref, a),
                 icon: const Icon(Icons.add),
-                label: const Text('Deposit'),
+                label: Text(tr('Deposit', 'Dépôt')),
               ),
             ),
             const SizedBox(width: 8),
@@ -608,7 +608,7 @@ class SavingsDetailScreen extends ConsumerWidget {
               child: OutlinedButton.icon(
                 onPressed: () => _statement(context, ref, a),
                 icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('Statement'),
+                label: Text(tr('Statement', 'Relevé')),
               ),
             ),
           ])
@@ -616,20 +616,21 @@ class SavingsDetailScreen extends ConsumerWidget {
           OutlinedButton.icon(
             onPressed: () => _statement(context, ref, a),
             icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: const Text('Statement (PDF)'),
+            label: Text(tr('Statement (PDF)', 'Relevé (PDF)')),
           ),
 
         // Standing orders
         if (a.isActive) ...[
           const SizedBox(height: 20),
           Row(children: [
-            const Expanded(
-              child: Text('Scheduled deposits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Expanded(
+              child: Text(tr('Scheduled deposits', 'Dépôts programmés'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
             TextButton.icon(
               onPressed: () => _schedule(context, ref, a),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('New'),
+              label: Text(tr('New', 'Nouveau')),
             ),
           ]),
           schedules.when(
@@ -640,8 +641,8 @@ class SavingsDetailScreen extends ConsumerWidget {
             data: (list) {
               final live = list.where((s) => s.isLive).toList();
               if (live.isEmpty) {
-                return const Text('No standing order yet. Set one up to save automatically.',
-                    style: TextStyle(color: AppColors.muted, fontSize: 13));
+                return Text(tr('No standing order yet. Set one up to save automatically.', 'Aucun ordre permanent. Créez-en un pour épargner automatiquement.'),
+                    style: const TextStyle(color: AppColors.muted, fontSize: 13));
               }
               return Column(
                 children: [
@@ -656,7 +657,7 @@ class SavingsDetailScreen extends ConsumerWidget {
                         ].join(' · ')),
                         trailing: TextButton(
                           onPressed: () => _toggleSchedule(context, ref, s),
-                          child: Text(s.isPaused ? 'Resume' : 'Cancel'),
+                          child: Text(s.isPaused ? tr('Resume', 'Reprendre') : tr('Cancel', 'Annuler')),
                         ),
                       ),
                     ),
@@ -668,7 +669,7 @@ class SavingsDetailScreen extends ConsumerWidget {
 
         // Deposit history
         const SizedBox(height: 20),
-        const Text('Deposits', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        Text(tr('Deposits', 'Dépôts'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         deposits.when(
           loading: () => const Padding(
               padding: EdgeInsets.symmetric(vertical: 8), child: LinearProgressIndicator()),
@@ -676,9 +677,9 @@ class SavingsDetailScreen extends ConsumerWidget {
               style: const TextStyle(color: AppColors.muted, fontSize: 12)),
           data: (list) {
             if (list.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('No deposits yet.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+              return Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(tr('No deposits yet.', 'Aucun dépôt pour le moment.'), style: const TextStyle(color: AppColors.muted, fontSize: 13)),
               );
             }
             return Column(
@@ -689,13 +690,13 @@ class SavingsDetailScreen extends ConsumerWidget {
                       title: Text(Money.xaf(d.amount), style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text([
                         if (d.dueOn != null) _df.format(d.dueOn!),
-                        if (d.scheduleId != null) 'standing order',
+                        if (d.scheduleId != null) tr('standing order', 'ordre permanent'),
                         if (d.isFailed && d.failureReason != null) d.failureReason!,
                       ].join(' · ')),
                       trailing: d.isFailed
                           ? TextButton(
                               onPressed: () => _retry(context, ref, d.id),
-                              child: const Text('Retry'),
+                              child: Text(tr('Retry', 'Réessayer')),
                             )
                           : Text(d.status, style: TextStyle(color: _depositColor(d.status), fontWeight: FontWeight.w600)),
                     ),
@@ -712,7 +713,7 @@ class SavingsDetailScreen extends ConsumerWidget {
               await _withdrawEarly(context, ref, a);
               ref.invalidate(acaoAccountsProvider);
             },
-            child: const Text('Withdraw early…'),
+            child: Text(tr('Withdraw early…', 'Retirer par anticipation…')),
           ),
         ],
         const SizedBox(height: 16),
@@ -771,7 +772,7 @@ Future<int?> _amountSheet(BuildContext context,
             const SizedBox(height: 14),
             FilledButton(
               onPressed: (v == null || v <= 0 || over) ? null : () => Navigator.pop(ctx, v),
-              child: const Text('Continue'),
+              child: Text(tr('Continue', 'Continuer')),
             ),
           ],
         );
@@ -813,7 +814,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Schedule a deposit', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(tr('Schedule a deposit', 'Programmer un dépôt'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
           TextField(
             controller: _amount,
@@ -823,7 +824,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                 labelText: 'Amount', prefixText: 'XAF ', errorText: over ? 'Above the daily ceiling' : null),
           ),
           const SizedBox(height: 12),
-          const Align(alignment: Alignment.centerLeft, child: Text('How often')),
+          Align(alignment: Alignment.centerLeft, child: Text(tr('How often', 'Fréquence'))),
           const SizedBox(height: 6),
           Wrap(spacing: 8, children: [
             for (final f in const ['once', 'daily', 'weekly', 'monthly'])
@@ -836,7 +837,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Starts'),
+            title: Text(tr('Starts', 'Début')),
             trailing: Text(_df.format(_start)),
             onTap: () async {
               final d = await showDatePicker(
@@ -851,7 +852,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           if (_freq != 'once')
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Ends (optional)'),
+              title: Text(tr('Ends (optional)', 'Fin (facultatif)')),
               trailing: Text(_end == null ? 'No end' : _df.format(_end!)),
               onTap: () async {
                 final d = await showDatePicker(
@@ -876,7 +877,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                         endOn: _freq == 'once' ? null : (_end == null ? null : _iso(_end!)),
                       ),
                     ),
-            child: const Text('Set up'),
+            child: Text(tr('Set up', 'Créer')),
           ),
         ],
       ),
