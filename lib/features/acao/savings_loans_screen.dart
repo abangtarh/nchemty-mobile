@@ -460,24 +460,26 @@ class SavingsDetailScreen extends ConsumerWidget {
     final amount = await _amountSheet(context,
         title: tr('Deposit into savings', 'Dépôt sur l\'épargne'), hint: tr('Amount', 'Montant'));
     if (amount == null || !context.mounted) return;
-    if (!await _unlock(context, ref, 'Confirm the deposit')) return;
     final messenger = ScaffoldMessenger.of(context);
+    if (!await _unlock(context, ref, 'Confirm the deposit')) return;
     try {
       final d = await ref.read(acaoApiProvider).depositNow(accountId: a.id, amount: amount);
       ref.invalidate(acaoDepositsProvider(a.id));
       ref.invalidate(acaoAccountsProvider);
       messenger.showSnackBar(SnackBar(
           content: Text(d.isProcessing
-              ? 'Deposit of ${Money.xaf(amount)} is being processed.'
-              : 'Deposit of ${Money.xaf(amount)} recorded.')));
+              ? tr('Deposit of ${Money.xaf(amount)} is being processed.',
+                  'Le dépôt de ${Money.xaf(amount)} est en cours de traitement.')
+              : tr('Deposit of ${Money.xaf(amount)} recorded.',
+                  'Dépôt de ${Money.xaf(amount)} enregistré.'))));
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
   Future<void> _retry(BuildContext context, WidgetRef ref, String id) async {
-    if (!await _unlock(context, ref, 'Confirm the deposit')) return;
     final messenger = ScaffoldMessenger.of(context);
+    if (!await _unlock(context, ref, 'Confirm the deposit')) return;
     try {
       await ref.read(acaoApiProvider).retryDeposit(id);
       ref.invalidate(acaoDepositsProvider(accountId));
@@ -495,8 +497,8 @@ class SavingsDetailScreen extends ConsumerWidget {
       builder: (_) => const _ScheduleSheet(),
     );
     if (res == null || !context.mounted) return;
-    if (!await _unlock(context, ref, 'Confirm the standing order')) return;
     final messenger = ScaffoldMessenger.of(context);
+    if (!await _unlock(context, ref, 'Confirm the standing order')) return;
     try {
       await ref.read(acaoApiProvider).createSchedule(
             accountId: a.id,
@@ -739,7 +741,7 @@ String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
 
 /// Amount entry sheet. Returns a whole XAF amount, or null if cancelled.
 Future<int?> _amountSheet(BuildContext context,
-    {required String title, required String hint, num? ceiling}) {
+    {required String title, required String hint}) {
   final ctrl = TextEditingController();
   return showModalBottomSheet<int>(
     context: context,
@@ -749,7 +751,6 @@ Future<int?> _amountSheet(BuildContext context,
           left: 16, right: 16, top: 16, bottom: MediaQuery.of(ctx).viewInsets.bottom + 16),
       child: StatefulBuilder(builder: (ctx, setSheet) {
         final v = Money.fromInput(ctrl.text);
-        final over = ceiling != null && v != null && v > ceiling;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -761,17 +762,11 @@ Future<int?> _amountSheet(BuildContext context,
               autofocus: true,
               keyboardType: TextInputType.number,
               onChanged: (_) => setSheet(() {}),
-              decoration: InputDecoration(labelText: hint, prefixText: 'XAF ', errorText: over ? 'Above the daily ceiling' : null),
+              decoration: InputDecoration(labelText: hint, prefixText: 'XAF '),
             ),
-            if (ceiling != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text('Up to ${Money.xaf(ceiling)} a day',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-              ),
             const SizedBox(height: 14),
             FilledButton(
-              onPressed: (v == null || v <= 0 || over) ? null : () => Navigator.pop(ctx, v),
+              onPressed: (v == null || v <= 0) ? null : () => Navigator.pop(ctx, v),
               child: Text(tr('Continue', 'Continuer')),
             ),
           ],
@@ -783,8 +778,7 @@ Future<int?> _amountSheet(BuildContext context,
 
 /// Standing-order setup: amount, frequency, start and optional end date.
 class _ScheduleSheet extends StatefulWidget {
-  const _ScheduleSheet({this.ceiling});
-  final num? ceiling;
+  const _ScheduleSheet();
 
   @override
   State<_ScheduleSheet> createState() => _ScheduleSheetState();
@@ -805,8 +799,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
   @override
   Widget build(BuildContext context) {
     final v = Money.fromInput(_amount.text);
-    final over = widget.ceiling != null && v != null && v > widget.ceiling!;
-    final valid = v != null && v > 0 && !over;
+    final valid = v != null && v > 0;
     return Padding(
       padding: EdgeInsets.only(
           left: 16, right: 16, top: 16, bottom: MediaQuery.of(context).viewInsets.bottom + 16),
@@ -820,8 +813,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
             controller: _amount,
             keyboardType: TextInputType.number,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-                labelText: 'Amount', prefixText: 'XAF ', errorText: over ? 'Above the daily ceiling' : null),
+            decoration: InputDecoration(labelText: tr('Amount', 'Montant'), prefixText: 'XAF '),
           ),
           const SizedBox(height: 12),
           Align(alignment: Alignment.centerLeft, child: Text(tr('How often', 'Fréquence'))),
