@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../data/acao/acao_api.dart';
 import '../auth/auth_controller.dart';
+import '../common/acknowledge.dart';
 import '../common/widgets.dart';
 import 'holdings_pdf.dart';
 
@@ -137,6 +138,20 @@ class _SharesTab extends ConsumerWidget {
       builder: (_) => _BuySheet(classes: classes),
     );
     if (r == null || !context.mounted) return;
+    final agreed = await acknowledgeTerms(
+      context,
+      ref,
+      title: 'Share purchase terms',
+      confirmLabel: 'Agree & request',
+      points: [
+        'You are requesting ${r.$2} unit(s) of ${r.$1.code}.',
+        'Shares are a long-term member stake, not a deposit. Their value and any '
+            'dividends depend on the cooperative\'s performance and are not guaranteed.',
+        'The unit price and any fees are set by Nchemty.',
+        'Nothing is taken from your account until Nchemty approves the request.',
+      ],
+    );
+    if (!agreed || !context.mounted) return;
     try {
       final ref_ = await ref.read(acaoApiProvider).buyShares(r.$1.code, r.$2);
       ref.invalidate(acaoSharesProvider);
@@ -384,6 +399,20 @@ class _InvestmentsTab extends ConsumerWidget {
       builder: (_) => _InvestSheet(products: products),
     );
     if (r == null || !context.mounted) return;
+    final agreed = await acknowledgeTerms(
+      context,
+      ref,
+      title: 'Investment terms',
+      confirmLabel: 'Agree & request',
+      points: [
+        'You are investing ${Money.xaf(r.$2)} in ${r.$1.code} at ${r.$1.ratePa}% p.a. for ${r.$1.termMonths} months.',
+        'Your capital is committed for the term. Closing early forfeits '
+            '${r.$1.penaltyPct}% of the interest not yet paid.',
+        'Returns are at the stated rate and are confirmed by Nchemty.',
+        'Nothing is taken from your account until Nchemty approves the request.',
+      ],
+    );
+    if (!agreed || !context.mounted) return;
     try {
       final ref_ = await ref.read(acaoApiProvider).invest(r.$1.code, r.$2);
       ref.invalidate(acaoInvestmentsProvider);

@@ -8,6 +8,7 @@ import '../../core/network/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../data/acao/acao_api.dart';
+import '../common/acknowledge.dart';
 import '../common/widgets.dart';
 
 final _productsProvider = FutureProvider.autoDispose<List<AcaoProduct>>(
@@ -355,6 +356,20 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
   Future<void> _submit() async {
     final amount = _amountValue;
     if (amount == null || amount <= 0 || _purpose.text.trim().isEmpty) return;
+    final agreed = await acknowledgeTerms(
+      context,
+      ref,
+      title: 'Loan terms',
+      confirmLabel: 'Agree & submit',
+      points: [
+        'The interest rate and any fees are set by Nchemty when the loan is approved.',
+        'You commit to repay ${Money.xaf(amount)} with interest over $_months month(s), on the schedule you will receive.',
+        'Missed or late repayments may incur penalties and affect future borrowing.',
+        'A guarantor or other security may be required before disbursement.',
+        'The application is reviewed by the branch manager, operations manager and credit committee.',
+      ],
+    );
+    if (!agreed || !mounted) return;
     setState(() => _busy = true);
     try {
       final r = await ref

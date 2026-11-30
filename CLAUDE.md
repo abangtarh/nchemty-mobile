@@ -37,7 +37,11 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   `/investments/*` (Acao PR #1, branch `ops-hub/teller-cash`, must be deployed).
   Holdings, wallet, dividends, history + certificate PDFs, buy shares; investment
   products, my investments + payouts, invest, cancel, close early; statement PDF
-  built in the app (`features/acao/holdings_pdf.dart`). Step-up headers are only
+  built in the app (`features/acao/holdings_pdf.dart`). Loan apply, buy shares
+  and invest show an in-app acknowledgement (`features/common/acknowledge.dart`,
+  `acknowledgeTerms`): read terms, type name, agree, device lock — NOT yet
+  server-recorded (only savings is); a follow-up ACAO change will store it.
+  Step-up headers are only
   required for device-bound tokens; the app's Cyclos-session token has none.
 - **Push notifications**: Firebase project `nchemty-d07fd` (same as the old
   published apps). Options in `lib/core/push/firebase_options.dart`; the app
