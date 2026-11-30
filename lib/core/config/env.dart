@@ -33,6 +33,12 @@ class Env {
   static const cashoutOperation =
       String.fromEnvironment('CASHOUT_OPERATION', defaultValue: 'hubCashout');
 
+  /// When a sender (e.g. an agent) can use more than one payment type toward a
+  /// scanned payee, auto-select the one whose Cyclos internal name or id equals
+  /// this, so agents default to "cash in". Empty: use Cyclos's own default,
+  /// else the first type. Set with --dart-define=QR_PREFERRED_PAYMENT_TYPE=...
+  static const qrPreferredPaymentType = String.fromEnvironment('QR_PREFERRED_PAYMENT_TYPE');
+
   static const _receiptVerifyDefine = String.fromEnvironment('RECEIPT_VERIFY_URL');
 
   /// Public Cyclos custom web service that verifies a receipt

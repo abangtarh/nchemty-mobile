@@ -43,6 +43,14 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   server-recorded (only savings is); a follow-up ACAO change will store it.
   Step-up headers are only
   required for device-bound tokens; the app's Cyclos-session token has none.
+- **QR payment type by sender**: when a member's easy-invoice QR is scanned,
+  Cyclos's `data-for-perform` already returns only the payment types the
+  *sender* may use (agent → cash in, member → user payment). The QR pay sheet
+  picks `Env.qrPreferredPaymentType` (match by internal name/id, e.g. an
+  agent's cash-in), else Cyclos's default (`paymentTypeData.id`), else the
+  first; and shows a type selector when more than one applies. Profile-based
+  availability is a Cyclos per-group permission matter. Tickets keep the
+  payee's receive type; this applies to easy invoices only.
 - **Push notifications**: Firebase project `nchemty-d07fd` (same as the old
   published apps). Options in `lib/core/push/firebase_options.dart`; the app
   registers its FCM token with Cyclos (`/firebase/fcm-tokens`) after sign-in

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../core/config/env.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_theme.dart';
@@ -258,8 +259,36 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
   String? _description;
   String _payee = '';
   num? _fixedAmount;
+  List<PaymentType> _allTypes = const [];
   PaymentType? _type;
   PaymentPreview? _preview;
+
+  /// Which payment type to use toward the payee. Cyclos has already filtered
+  /// the list by the sender's own permissions, so an agent sees "cash in" and
+  /// a member sees "user payment". When more than one applies, prefer a
+  /// configured type (Env.qrPreferredPaymentType, matched by internal name or
+  /// id), then Cyclos's own default, then the first.
+  PaymentType _preferredType(List<PaymentType> types, String? defaultId) {
+    final pref = Env.qrPreferredPaymentType;
+    if (pref.isNotEmpty) {
+      final m = types.where((t) => t.internalName == pref || t.id == pref).firstOrNull;
+      if (m != null) return m;
+    }
+    if (defaultId != null) {
+      final m = types.where((t) => t.id == defaultId).firstOrNull;
+      if (m != null) return m;
+    }
+    return types.first;
+  }
+
+  void _chooseType(PaymentType t) {
+    setState(() {
+      _type = t;
+      _preview = null;
+    });
+    final a = _amountValue;
+    if (a != null && a > 0) _guard(_previewEasy);
+  }
 
   CyclosQrApi get _api => ref.read(cyclosQrApiProvider);
 
@@ -346,7 +375,8 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
       _fixedAmount = (amount ?? d.amount) != null && (amount ?? d.amount)! > 0
           ? (amount ?? d.amount)
           : null;
-      _type = d.paymentTypes.first;
+      _allTypes = d.paymentTypes;
+      _type = _preferredType(d.paymentTypes, d.defaultTypeId);
     });
     if (_fixedAmount != null) await _previewEasy();
   }
@@ -410,6 +440,21 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
                 Text(_payee.isEmpty ? tr('Payment', 'Paiement') : '${tr('Pay', 'Payer')} $_payee',
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
+                // How the sender pays (agent "cash in" vs member "user payment").
+                // Shown only when Cyclos allows this sender more than one type.
+                if (_allTypes.length > 1) ...[
+                  DropdownButtonFormField<PaymentType>(
+                    initialValue: _allTypes.contains(_type) ? _type : null,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: tr('Payment type', 'Type de paiement')),
+                    items: [
+                      for (final t in _allTypes)
+                        DropdownMenuItem(value: t, child: Text(t.name)),
+                    ],
+                    onChanged: _busy ? null : (t) => _chooseType(t!),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (_fixedAmount != null)
                   Text(Money.xaf(_fixedAmount),
                       style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800))

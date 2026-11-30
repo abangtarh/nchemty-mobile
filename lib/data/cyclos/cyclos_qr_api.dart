@@ -184,10 +184,15 @@ class CyclosQrApi {
 
 /// GET /easy-invoices/data-for-perform/{to} (Cyclos DataForEasyInvoice).
 class EasyInvoiceData {
-  EasyInvoiceData({required this.payee, required this.amount, required this.paymentTypes});
+  EasyInvoiceData(
+      {required this.payee, required this.amount, required this.paymentTypes, this.defaultTypeId});
   final CyclosUser? payee;
   final num? amount;
   final List<PaymentType> paymentTypes;
+
+  /// The type Cyclos pre-selects for this sender (its `paymentTypeData`),
+  /// honoured before falling back to the first in the list.
+  final String? defaultTypeId;
 
   factory EasyInvoiceData.fromJson(Map<String, dynamic> j) {
     final to = (j['to'] as Map?)?.cast<String, dynamic>();
@@ -200,6 +205,7 @@ class EasyInvoiceData {
       payee: to == null ? null : CyclosUser.fromJson(to),
       amount: j['amount'] == null ? null : Money.parse(j['amount']),
       paymentTypes: types,
+      defaultTypeId: selected?['id']?.toString(),
     );
   }
 }

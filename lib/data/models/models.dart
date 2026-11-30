@@ -262,9 +262,19 @@ class HistoryPage {
 /// types are filtered by `from.id` == the chosen account's type id.
 class PaymentType {
   PaymentType(
-      {required this.id, required this.name, required this.fromId, this.toId, this.fromName, this.toName});
+      {required this.id,
+      required this.name,
+      required this.fromId,
+      this.toId,
+      this.fromName,
+      this.toName,
+      this.internalName});
   final String id;
   final String name;
+
+  /// Cyclos internal name (stable key), used to match a configured preferred
+  /// type, e.g. an agent's "cash in". Display uses [name].
+  final String? internalName;
   final String? fromId;
 
   /// Account type names, e.g. "Member account" → "Savings Account".
@@ -280,6 +290,7 @@ class PaymentType {
     return PaymentType(
       id: j['id'].toString(),
       name: (j['name'] ?? j['internalName'] ?? '').toString(),
+      internalName: j['internalName']?.toString(),
       fromId: from?['id']?.toString(),
       toId: to?['id']?.toString(),
       fromName: from?['name']?.toString(),
