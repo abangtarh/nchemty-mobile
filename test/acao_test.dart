@@ -44,6 +44,49 @@ void main() {
     expect(a.maturity, isNotNull);
   });
 
+  test('deposit, schedule and terms parse', () {
+    final d = AcaoDeposit.fromJson({
+      'id': 'd1',
+      'amount': 5000,
+      'status': 'failed',
+      'dueOn': '2026-11-30',
+      'failureReason': 'Not enough money in your main account.',
+      'scheduleId': 's1',
+    });
+    expect(d.isFailed, isTrue);
+    expect(d.amount, 5000);
+    expect(d.scheduleId, 's1');
+
+    final s = AcaoSchedule.fromJson({
+      'id': 's1',
+      'amount': 10000,
+      'frequency': 'monthly',
+      'status': 'active',
+      'startOn': '2026-12-01',
+      'nextOn': '2026-12-01',
+    });
+    expect(s.isLive, isTrue);
+    expect(s.frequency, 'monthly');
+
+    final t = AcaoTerms.fromJson({
+      'version': '2026-2',
+      'lang': 'en',
+      'title': 'ACAO savings terms',
+      'hash': 'abc123',
+      'applicationFee': 1000,
+      'setupFee': 2000,
+      'sections': [
+        {'h': '1. Overview', 'p': ['First paragraph.', 'Second.']},
+      ],
+      'feeLines': [
+        {'label': 'Application fee', 'amount': 1000},
+      ],
+    });
+    expect(t.hash, 'abc123');
+    expect(t.sections.first.paragraphs.length, 2);
+    expect(t.feeLines.first.amount, 1000);
+  });
+
   test('savings statement PDF builds', () async {
     final a = AcaoSavingsAccount.fromJson({
       'id': 'a1',

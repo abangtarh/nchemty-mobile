@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/strings.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
@@ -39,10 +40,40 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
   final _goal = TextEditingController();
   bool _busy = false;
 
+  AcaoTerms? _terms;
+  bool _termsBusy = false;
+  ApiException? _termsErr;
+  final _sign = TextEditingController();
+  bool _agreed = false;
+
   @override
   void dispose() {
     _goal.dispose();
+    _sign.dispose();
     super.dispose();
+  }
+
+  /// Fetch the terms sheet for the chosen product + term. Resets the signature
+  /// because the wording (and the hash the member signs) changes with it.
+  Future<void> _loadTerms() async {
+    final p = _product, t = _term;
+    if (p == null || t == null) return;
+    setState(() {
+      _termsBusy = true;
+      _termsErr = null;
+      _terms = null;
+      _agreed = false;
+    });
+    try {
+      final lang = ref.read(localeProvider).languageCode == 'fr' ? 'fr' : 'en';
+      final terms =
+          await ref.read(acaoApiProvider).savingsTerms(productId: p.id, termCode: t.code, lang: lang);
+      if (mounted) setState(() => _terms = terms);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _termsErr = e);
+    } finally {
+      if (mounted) setState(() => _termsBusy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -68,6 +99,9 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
             productId: p.id,
             termCode: t.code,
             goal: _goal.text,
+            termsHash: _terms?.hash,
+            termsLang: _terms?.lang ?? 'en',
+            signedName: _sign.text,
           );
       if (!mounted) return;
       await _submitted(
@@ -77,6 +111,10 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
             '${p.setupFee == null ? '' : ' and the setup fee of ${Money.xaf(p.setupFee!)} is charged'}.',
       );
     } on ApiException catch (e) {
+      if (!mounted) return;
+      // The wording/fees changed while the member was reading: reload so they
+      // sign the current sheet, then show why the submit didn't go through.
+      if (e.code == 'terms_changed' || e.statusCode == 409) await _loadTerms();
       if (mounted) showApiError(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -126,10 +164,13 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     ].join(' · ')),
                     trailing: Icon(p?.id == prod.id ? Icons.radio_button_checked : Icons.radio_button_off,
                         color: AppColors.green),
-                    onTap: () => setState(() {
-                      _product = prod;
-                      _term = prod.terms.isEmpty ? null : prod.terms.first;
-                    }),
+                    onTap: () {
+                      setState(() {
+                        _product = prod;
+                        _term = prod.terms.isEmpty ? null : prod.terms.first;
+                      });
+                      _loadTerms();
+                    },
                   ),
                 ),
               if (p != null) ...[
@@ -142,7 +183,10 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                       label: Text(
                           '${term.code} · ${term.days} days${term.ratePa == null ? '' : ' · ${term.ratePa}%'}'),
                       selected: t?.code == term.code,
-                      onSelected: (_) => setState(() => _term = term),
+                      onSelected: (_) {
+                        setState(() => _term = term);
+                        _loadTerms();
+                      },
                     ),
                 ]),
                 const SizedBox(height: 16),
@@ -173,13 +217,108 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _busy || !published ? null : _submit,
-                  child: _busy
-                      ? const SizedBox(
-                          width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Submit application'),
-                ),
+                const Text('3. Read and sign the terms', style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                if (_termsBusy)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_termsErr != null && _termsErr!.statusCode == 404)
+                  // Older server without the signed-terms endpoint: fall back to
+                  // the plain application so applying still works.
+                  FilledButton(
+                    onPressed: _busy || !published ? null : _submit,
+                    child: _busy
+                        ? const SizedBox(
+                            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Submit application'),
+                  )
+                else if (_termsErr != null)
+                  Card(
+                    color: AppColors.goldLight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_termsErr!.message),
+                        const SizedBox(height: 8),
+                        TextButton(onPressed: _loadTerms, child: const Text('Try again')),
+                      ]),
+                    ),
+                  )
+                else if (_terms != null) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_terms!.title,
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          const SizedBox(height: 4),
+                          Text('Version ${_terms!.version}',
+                              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                          const SizedBox(height: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 280),
+                            child: Scrollbar(
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (final sec in _terms!.sections) ...[
+                                      const SizedBox(height: 8),
+                                      Text(sec.heading,
+                                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      const SizedBox(height: 2),
+                                      for (final p in sec.paragraphs)
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 4),
+                                          child: Text(p, style: const TextStyle(fontSize: 13)),
+                                        ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _sign,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Type your full name to sign',
+                      hintText: 'As on your account',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _agreed,
+                    onChanged: (v) => setState(() => _agreed = v ?? false),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: const Text(
+                        'I have read and agree to these terms, and authorise the fees above.'),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: _busy ||
+                            !published ||
+                            _terms == null ||
+                            !_agreed ||
+                            _sign.text.trim().isEmpty
+                        ? null
+                        : _submit,
+                    child: _busy
+                        ? const SizedBox(
+                            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Sign & submit application'),
+                  ),
+                ],
               ],
             ],
           );

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/env.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/dio_factory.dart';
+
+/// A fresh idempotency key for a money-moving POST. Reused by the caller only
+/// on an explicit retry of the same logical request. Charset and length match
+/// the server's rule (8–100 of [A-Za-z0-9_-:.]).
+String acaoIdemKey() {
+  final r = Random();
+  final t = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+  final tail = List.generate(8, (_) => r.nextInt(36).toRadixString(36)).join();
+  return 'app-$t-$tail';
+}
 
 num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
 num? _nOrNull(Object? v) => v == null ? null : (v is num ? v : num.tryParse('$v'));
@@ -318,7 +329,8 @@ class AcaoApi {
   ApiException _error(DioException e) {
     final data = e.response?.data;
     final msg = data is Map && data['error'] != null ? '${data['error']}' : null;
-    if (msg != null) return ApiException(msg, statusCode: e.response?.statusCode);
+    final code = data is Map && data['code'] != null ? '${data['code']}' : null;
+    if (msg != null) return ApiException(msg, statusCode: e.response?.statusCode, code: code);
     if (e.response == null) {
       return ApiException('Could not reach Nchemty savings & loans. Check your connection.');
     }
@@ -343,13 +355,31 @@ class AcaoApi {
       });
 
   /// Returns the application reference.
-  Future<String> applySavings({required String productId, required String termCode, String? goal}) =>
+  /// Submit a savings application. When the product requires signed terms,
+  /// pass [termsHash] (from [savingsTerms]) and the member's [signedName];
+  /// the server records the signature and rejects a stale hash (409
+  /// terms_changed) so the caller re-reads the terms.
+  Future<String> applySavings({
+    required String productId,
+    required String termCode,
+    String? goal,
+    String? termsHash,
+    String termsLang = 'en',
+    String? signedName,
+  }) =>
       _authed((o) async {
+        o.headers?['Idempotency-Key'] = acaoIdemKey();
         final r = await _dio.post<Map<String, dynamic>>('/savings/applications',
             data: {
               'productId': productId,
               'termCode': termCode,
               if (goal != null && goal.trim().isNotEmpty) 'savingsGoal': goal.trim(),
+              if (termsHash != null && signedName != null && signedName.trim().isNotEmpty)
+                'agreement': {
+                  'hash': termsHash,
+                  'lang': termsLang,
+                  'signedName': signedName.trim(),
+                },
             },
             options: o);
         return '${r.data?['reference'] ?? ''}';
@@ -810,5 +840,245 @@ extension AcaoSharesInvestments on AcaoApi {
           forfeited: _n(d['forfeited']),
           total: _n(d['total']),
         );
+      });
+}
+
+// ── Savings terms, deposits & standing orders (ACAO PR #1) ─────────────────
+
+/// The terms sheet the member reads and signs before applying. The [hash] is
+/// echoed back on apply so the server can reject a sheet that changed.
+class AcaoTerms {
+  AcaoTerms({
+    required this.version,
+    required this.lang,
+    required this.title,
+    required this.hash,
+    required this.ratePa,
+    required this.rateYear,
+    required this.applicationFee,
+    required this.setupFee,
+    required this.depositCeiling,
+    required this.penaltyPct,
+    required this.feeLines,
+    required this.sections,
+  });
+
+  final String version;
+  final String lang;
+  final String title;
+  final String hash;
+  final num? ratePa;
+  final int? rateYear;
+  final num applicationFee;
+  final num setupFee;
+  final num? depositCeiling;
+  final num? penaltyPct;
+  final List<({String label, num amount})> feeLines;
+  final List<({String heading, List<String> paragraphs})> sections;
+
+  static AcaoTerms fromJson(Map<String, dynamic> j) => AcaoTerms(
+        version: '${j['version'] ?? ''}',
+        lang: '${j['lang'] ?? 'en'}',
+        title: '${j['title'] ?? 'Savings terms'}',
+        hash: '${j['hash'] ?? ''}',
+        ratePa: _nOrNull(j['ratePa']),
+        rateYear: _nOrNull(j['rateYear'])?.toInt(),
+        applicationFee: _n(j['applicationFee']),
+        setupFee: _n(j['setupFee']),
+        depositCeiling: _nOrNull(j['depositCeiling']),
+        penaltyPct: _nOrNull(j['penaltyPct']),
+        feeLines: ((j['feeLines'] as List?) ?? const []).map((e) {
+          final m = (e as Map).cast<String, dynamic>();
+          return (label: '${m['label'] ?? ''}', amount: _n(m['amount']));
+        }).toList(),
+        sections: ((j['sections'] as List?) ?? const []).map((e) {
+          final m = (e as Map).cast<String, dynamic>();
+          return (
+            heading: '${m['h'] ?? ''}',
+            paragraphs: ((m['p'] as List?) ?? const []).map((x) => '$x').toList(),
+          );
+        }).toList(),
+      );
+}
+
+/// One deposit into a savings account. [status] is processing (settling now),
+/// failed (nothing taken — see [failureReason]) or a settled state otherwise.
+class AcaoDeposit {
+  AcaoDeposit({
+    required this.id,
+    required this.amount,
+    required this.status,
+    this.dueOn,
+    this.source,
+    this.failureReason,
+    this.paidAt,
+    this.createdAt,
+    this.scheduleId,
+  });
+
+  final String id;
+  final num amount;
+  final String status;
+  final DateTime? dueOn;
+  final String? source;
+  final String? failureReason;
+  final DateTime? paidAt;
+  final DateTime? createdAt;
+  final String? scheduleId;
+
+  bool get isFailed => status == 'failed';
+  bool get isProcessing => status == 'processing';
+
+  static AcaoDeposit fromJson(Map<String, dynamic> j) => AcaoDeposit(
+        id: '${j['id']}',
+        amount: _n(j['amount']),
+        status: '${j['status'] ?? ''}',
+        dueOn: _d(j['dueOn']),
+        source: j['source'] == null ? null : '${j['source']}',
+        failureReason: j['failureReason'] == null ? null : '${j['failureReason']}',
+        paidAt: _d(j['paidAt']),
+        createdAt: _d(j['createdAt']),
+        scheduleId: j['scheduleId'] == null ? null : '${j['scheduleId']}',
+      );
+}
+
+/// A standing order: a recurring deposit the server runs on its own.
+class AcaoSchedule {
+  AcaoSchedule({
+    required this.id,
+    required this.amount,
+    required this.frequency,
+    required this.status,
+    this.startOn,
+    this.endOn,
+    this.nextOn,
+    this.pauseReason,
+  });
+
+  final String id;
+  final num amount;
+  final String frequency; // once | daily | weekly | monthly
+  final String status; // active | paused | cancelled | ended
+  final DateTime? startOn;
+  final DateTime? endOn;
+  final DateTime? nextOn;
+  final String? pauseReason;
+
+  bool get isActive => status == 'active';
+  bool get isPaused => status == 'paused';
+  bool get isLive => status == 'active' || status == 'paused';
+
+  static AcaoSchedule fromJson(Map<String, dynamic> j) => AcaoSchedule(
+        id: '${j['id']}',
+        amount: _n(j['amount']),
+        frequency: '${j['frequency'] ?? ''}',
+        status: '${j['status'] ?? ''}',
+        startOn: _d(j['startOn']),
+        endOn: _d(j['endOn']),
+        nextOn: _d(j['nextOn']),
+        pauseReason: j['pauseReason'] == null ? null : '${j['pauseReason']}',
+      );
+}
+
+extension AcaoDepositsTerms on AcaoApi {
+  /// The terms sheet for a product + term (current year's published rate/fees).
+  Future<AcaoTerms> savingsTerms({
+    required String productId,
+    required String termCode,
+    String lang = 'en',
+  }) =>
+      _authed((o) async {
+        final r = await _dio.get<Map<String, dynamic>>(
+          '/savings/terms',
+          queryParameters: {'productId': productId, 'termCode': termCode, 'lang': lang},
+          options: o,
+        );
+        return AcaoTerms.fromJson(r.data!);
+      });
+
+  /// Deposit now, from the member's main account into [accountId].
+  Future<AcaoDeposit> depositNow({required String accountId, required int amount}) =>
+      _authed((o) async {
+        o.headers?['Idempotency-Key'] = acaoIdemKey();
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/savings/accounts/$accountId/deposits',
+          data: {'amount': amount},
+          options: o,
+        );
+        return AcaoDeposit.fromJson(r.data!);
+      });
+
+  /// Recent deposits, optionally for one account.
+  Future<List<AcaoDeposit>> deposits({String? accountId}) => _authed((o) async {
+        final r = await _dio.get<List<dynamic>>(
+          '/savings/deposits',
+          queryParameters: {if (accountId != null) 'accountId': accountId},
+          options: o,
+        );
+        return (r.data ?? []).map((e) => AcaoDeposit.fromJson((e as Map).cast<String, dynamic>())).toList();
+      });
+
+  /// Try a failed deposit again.
+  Future<AcaoDeposit> retryDeposit(String depositId) => _authed((o) async {
+        o.headers?['Idempotency-Key'] = acaoIdemKey();
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/savings/deposits/$depositId/retry',
+          options: o,
+        );
+        return AcaoDeposit.fromJson(r.data!);
+      });
+
+  /// A standing order on [accountId]. [frequency] is once|daily|weekly|monthly;
+  /// dates are YYYY-MM-DD.
+  Future<AcaoSchedule> createSchedule({
+    required String accountId,
+    required int amount,
+    required String frequency,
+    required String startOn,
+    String? endOn,
+  }) =>
+      _authed((o) async {
+        final r = await _dio.post<Map<String, dynamic>>(
+          '/savings/accounts/$accountId/schedules',
+          data: {
+            'amount': amount,
+            'frequency': frequency,
+            'startOn': startOn,
+            if (endOn != null) 'endOn': endOn,
+          },
+          options: o,
+        );
+        return AcaoSchedule.fromJson(r.data!);
+      });
+
+  Future<List<AcaoSchedule>> schedules({String? accountId}) => _authed((o) async {
+        final r = await _dio.get<List<dynamic>>(
+          '/savings/schedules',
+          queryParameters: {if (accountId != null) 'accountId': accountId},
+          options: o,
+        );
+        return (r.data ?? []).map((e) => AcaoSchedule.fromJson((e as Map).cast<String, dynamic>())).toList();
+      });
+
+  Future<AcaoSchedule> cancelSchedule(String id) => _authed((o) async {
+        final r = await _dio.post<Map<String, dynamic>>('/savings/schedules/$id/cancel', options: o);
+        return AcaoSchedule.fromJson(r.data!);
+      });
+
+  Future<AcaoSchedule> resumeSchedule(String id) => _authed((o) async {
+        final r = await _dio.post<Map<String, dynamic>>('/savings/schedules/$id/resume', options: o);
+        return AcaoSchedule.fromJson(r.data!);
+      });
+
+  /// The server-rendered deposit statement PDF for one savings account.
+  Future<Uint8List> savingsStatementPdf(String accountId, {String lang = 'en'}) =>
+      _authed((o) async {
+        o.responseType = ResponseType.bytes;
+        final r = await _dio.get<List<int>>(
+          '/savings/accounts/$accountId/statement.pdf',
+          queryParameters: {'lang': lang},
+          options: o,
+        );
+        return Uint8List.fromList(r.data ?? const []);
       });
 }

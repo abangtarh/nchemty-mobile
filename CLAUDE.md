@@ -23,8 +23,13 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   PR #2) — no second password. Member routes: savings products/accounts/
   applications/early withdrawal, loan applications/loans/schedule. A savings
   account opens a detail view (`SavingsDetailScreen`, `/acao/savings/:id`) with
-  a per-account statement PDF (`savings_pdf.dart`); the statement and the
-  shares/investments statement are gated behind the device lock
+  a per-account statement PDF (server `/savings/accounts/:id/statement.pdf`,
+  app-summary `savings_pdf.dart` fallback), member deposits (now + standing
+  orders) and the signable application terms. Deposits/terms/schedules use the
+  ACAO PR #1 routes (`/savings/terms`, `/savings/accounts/:id/deposits`,
+  `/savings/accounts/:id/schedules`, `/savings/deposits|schedules`), with an
+  `Idempotency-Key` on money-moving POSTs; step-up is skipped for the app's
+  no-device token. Statements/deposits are gated behind the device lock
   (`AuthController.confirmIdentity`, biometric → phone PIN). Loan rate is
   set by Nchemty (`LOAN_DEFAULT_RATE_PA` on the server), not by the member.
   The old Payment Hub `/v1` client and the Cyclos "Services" list were removed.
