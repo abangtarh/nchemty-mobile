@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/env.dart';
 import '../../core/l10n/strings.dart';
+import '../../core/storage/secure_store.dart';
 import '../../core/theme/app_theme.dart';
+import '../common/legal_links.dart';
 import 'auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -18,6 +21,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _form = GlobalKey<FormState>();
   bool _busy = false;
   bool _obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Remember me: the last username is filled in; the password never is.
+    ref.read(secureStoreProvider).readLastUsername().then((u) {
+      if (u != null && mounted && _user.text.isEmpty) _user.text = u;
+    });
+  }
 
   @override
   void dispose() {
@@ -113,12 +125,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       strokeWidth: 2.5, color: Colors.white))
                               : Text(s.t('signIn')),
                         ),
+                        if (Env.forgotPasswordUrl.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => openLegalPage(context, Env.forgotPasswordUrl),
+                              child: Text(s.t('forgotPassword')),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                 ),
               ),
             ),
+            const SizedBox(height: 24),
+            const LegalFooter(),
           ],
         ),
       ),

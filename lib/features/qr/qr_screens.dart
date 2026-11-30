@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../core/config/env.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_theme.dart';
@@ -49,12 +50,17 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
     final qr = ScannedQr.parse(raw);
     if (qr == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This QR code is not from Nchemty.')));
+          SnackBar(content: Text(tr('This QR code is not from Nchemty.', 'Ce code QR ne provient pas de Nchemty.'))));
       return;
     }
     _handling = true;
     await _controller.stop();
     if (!mounted) return;
+
+    if (qr is ReceiptQr) {
+      context.pushReplacement('/verify', extra: qr);
+      return;
+    }
 
     _Resolved? r;
     ApiException? error;
@@ -89,8 +95,8 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
       return;
     } else {
       await showApiError(context,
-          error ?? ApiException('No member or payment matches this QR code.'),
-          title: 'Could not read this QR code');
+          error ?? ApiException(tr('No member or payment matches this QR code.', 'Aucun membre ou paiement ne correspond à ce code QR.')),
+          title: tr('Could not read this QR code', 'Impossible de lire ce code QR'));
     }
     _handling = false;
     await _controller.start();
@@ -145,6 +151,8 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
         return u == null
             ? null
             : _Resolved(args: TransferArgs(payee: u, amount: amount, description: description));
+      case ReceiptQr():
+        return null;
       case PrincipalQr(:final value):
         if (value.length >= 20 && await isTicket(value)) return _Resolved(ticket: value);
         final u = await locate(value);
@@ -159,11 +167,11 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Scan to pay',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        title: Text(tr('Scan to pay', 'Scanner pour payer'),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
         actions: [
           IconButton(
-            tooltip: 'Torch',
+            tooltip: tr('Torch', 'Lampe'),
             icon: const Icon(Icons.flashlight_on_outlined),
             onPressed: _controller.toggleTorch,
           ),
@@ -174,13 +182,13 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
-            errorBuilder: (context, error, child) => Center(
+            errorBuilder: (context, error) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'Camera access is off. Allow it in Settings > Apps > Nchemty > Permissions, then try again.'
-                      : 'The camera could not start (${error.errorCode.name}). ${error.errorDetails?.message ?? ''}',
+                      ? tr('Camera access is off. Allow it in Settings > Apps > Nchemty > Permissions, then try again.', 'L\'accès à la caméra est désactivé. Autorisez-le dans Paramètres > Applications > Nchemty > Autorisations, puis réessayez.')
+                      : tr('The camera could not start (${error.errorCode.name}). ${error.errorDetails?.message ?? ''}', 'La caméra n\'a pas pu démarrer (${error.errorCode.name}). ${error.errorDetails?.message ?? ''}'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white),
                 ),
@@ -203,16 +211,16 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
             bottom: 32,
             child: Column(
               children: [
-                const Text(
-                  'Point at a Nchemty QR code. You will check the name and amount before paying.',
+                Text(
+                  tr('Point at a Nchemty QR code. You will check the name and amount before paying.', 'Visez un code QR Nchemty. Vous vérifierez le nom et le montant avant de payer.'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white),
+                  style: const TextStyle(color: Colors.white),
                 ),
                 const SizedBox(height: 12),
                 TextButton(
                   style: TextButton.styleFrom(foregroundColor: AppColors.goldLight),
                   onPressed: () => context.pushReplacement('/qr/receive'),
-                  child: const Text('Show my QR to receive'),
+                  child: Text(tr('Show my QR to receive', 'Afficher mon QR pour recevoir')),
                 ),
               ],
             ),
@@ -251,8 +259,36 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
   String? _description;
   String _payee = '';
   num? _fixedAmount;
+  List<PaymentType> _allTypes = const [];
   PaymentType? _type;
   PaymentPreview? _preview;
+
+  /// Which payment type to use toward the payee. Cyclos has already filtered
+  /// the list by the sender's own permissions, so an agent sees "cash in" and
+  /// a member sees "user payment". When more than one applies, prefer a
+  /// configured type (Env.qrPreferredPaymentType, matched by internal name or
+  /// id), then Cyclos's own default, then the first.
+  PaymentType _preferredType(List<PaymentType> types, String? defaultId) {
+    final pref = Env.qrPreferredPaymentType;
+    if (pref.isNotEmpty) {
+      final m = types.where((t) => t.internalName == pref || t.id == pref).firstOrNull;
+      if (m != null) return m;
+    }
+    if (defaultId != null) {
+      final m = types.where((t) => t.id == defaultId).firstOrNull;
+      if (m != null) return m;
+    }
+    return types.first;
+  }
+
+  void _chooseType(PaymentType t) {
+    setState(() {
+      _type = t;
+      _preview = null;
+    });
+    final a = _amountValue;
+    if (a != null && a > 0) _guard(_previewEasy);
+  }
 
   CyclosQrApi get _api => ref.read(cyclosQrApiProvider);
 
@@ -296,7 +332,8 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
           case EasyInvoiceQr(:final to, :final amount, :final description):
             return _loadEasy(to, amount, description);
           case PrincipalQr():
-            throw ApiException('This QR code is not a payment.');
+          case ReceiptQr():
+            throw ApiException(tr('This QR code is not a payment.', 'Ce code QR n\'est pas un paiement.'));
           case PayLinkQr(:final code, :final amount, :final description):
             TicketInfo? found;
             try {
@@ -313,7 +350,7 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
   Future<void> _loadTicket(String number) async {
     final t = await _api.ticket(number);
     if (!t.isOpen) {
-      throw ApiException('This QR has already been used or has expired.');
+      throw ApiException(tr('This QR has already been used or has expired.', 'Ce QR a déjà été utilisé ou a expiré.'));
     }
     final preview = await _api.previewTicket(number);
     if (!mounted) return;
@@ -328,7 +365,7 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
   Future<void> _loadEasy(String to, num? amount, String? description) async {
     final d = await _api.easyInvoiceData(to, amount: amount);
     if (d.paymentTypes.isEmpty) {
-      throw ApiException('You cannot pay this member from your accounts.');
+      throw ApiException(tr('You cannot pay this member from your accounts.', 'Vous ne pouvez pas payer ce membre depuis vos comptes.'));
     }
     if (!mounted) return;
     setState(() {
@@ -338,7 +375,8 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
       _fixedAmount = (amount ?? d.amount) != null && (amount ?? d.amount)! > 0
           ? (amount ?? d.amount)
           : null;
-      _type = d.paymentTypes.first;
+      _allTypes = d.paymentTypes;
+      _type = _preferredType(d.paymentTypes, d.defaultTypeId);
     });
     if (_fixedAmount != null) await _previewEasy();
   }
@@ -348,7 +386,7 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
   Future<void> _previewEasy() async {
     final amount = _amountValue;
     if (amount == null || amount <= 0) {
-      setState(() => _error = ApiException('Enter an amount.'));
+      setState(() => _error = ApiException(tr('Enter an amount.', 'Saisissez un montant.')));
       return;
     }
     final p = await _api.previewEasyInvoice(
@@ -399,9 +437,24 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(_payee.isEmpty ? 'Payment' : 'Pay $_payee',
+                Text(_payee.isEmpty ? tr('Payment', 'Paiement') : '${tr('Pay', 'Payer')} $_payee',
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
+                // How the sender pays (agent "cash in" vs member "user payment").
+                // Shown only when Cyclos allows this sender more than one type.
+                if (_allTypes.length > 1) ...[
+                  DropdownButtonFormField<PaymentType>(
+                    initialValue: _allTypes.contains(_type) ? _type : null,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: tr('Payment type', 'Type de paiement')),
+                    items: [
+                      for (final t in _allTypes)
+                        DropdownMenuItem(value: t, child: Text(t.name)),
+                    ],
+                    onChanged: _busy ? null : (t) => _chooseType(t!),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (_fixedAmount != null)
                   Text(Money.xaf(_fixedAmount),
                       style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800))
@@ -423,7 +476,7 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
                   const SizedBox(height: 8),
                   Text(
                       _error!.isWrongConfirmation
-                          ? 'Wrong PIN or code. Please try again.'
+                          ? tr('Wrong PIN or code. Please try again.', 'Code ou PIN incorrect. Veuillez réessayer.')
                           : _error!.message,
                       style: const TextStyle(color: AppColors.debit)),
                   if (_error!.details != null)
@@ -431,14 +484,14 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () => showApiError(context, _error!),
-                        child: const Text('Details'),
+                        child: Text(tr('Details', 'Détails')),
                       ),
                     ),
                 ],
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _busy || (_ticket == null && _to == null) ? null : _pay,
-                  child: Text(p == null ? 'Review' : s.t('confirm')),
+                  child: Text(p == null ? tr('Review', 'Vérifier') : s.t('confirm')),
                 ),
               ],
             ),
@@ -450,165 +503,496 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
 
 /// Shows the member's Cyclos easy-invoice QR (optionally with an amount),
 /// or creates a one-off ticket for agents and shops.
-class ReceiveQrScreen extends ConsumerStatefulWidget {
+class ReceiveQrScreen extends ConsumerWidget {
   const ReceiveQrScreen({super.key});
+
   @override
-  ConsumerState<ReceiveQrScreen> createState() => _ReceiveQrScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(tr('Receive money', 'Recevoir de l\'argent')),
+          bottom: TabBar(
+            labelColor: AppColors.green,
+            indicatorColor: AppColors.green,
+            tabs: [Tab(text: tr('Request payment', 'Demander un paiement')), Tab(text: tr('My QR code', 'Mon code QR'))],
+          ),
+        ),
+        body: const TabBarView(children: [_RequestPaymentTab(), _MyQrTab()]),
+      ),
+    );
+  }
 }
 
-class _ReceiveQrScreenState extends ConsumerState<ReceiveQrScreen> {
+/// Official "Receive QR payment" flow (cyclos4-ui receive-qr-payment):
+/// account → type (filtered by `to.id`) → amount/description → ticket QR →
+/// wait until paid. The app polls the ticket (the web uses push events).
+class _RequestPaymentTab extends ConsumerStatefulWidget {
+  const _RequestPaymentTab();
+  @override
+  ConsumerState<_RequestPaymentTab> createState() => _RequestPaymentTabState();
+}
+
+class _RequestPaymentTabState extends ConsumerState<_RequestPaymentTab>
+    with AutomaticKeepAliveClientMixin {
   final _amount = TextEditingController();
-  int? _requested;
-  String? _ticket;
-  String? _ticketStatus;
-  Timer? _poll;
-  String? _error;
-  // Captured up front: `ref` must not be used in dispose().
+  final _note = TextEditingController();
+  final _form = GlobalKey<FormState>();
   late final CyclosQrApi _api;
+
+  bool _loading = true;
+  bool _busy = false;
+  ApiException? _error;
+
+  List<Account> _accounts = const [];
+  List<PaymentType> _allTypes = const [];
+  Account? _account;
+  PaymentType? _type;
+  PaymentTypeRules? _rules;
+
+  TicketInfo? _ticket;
+  Timer? _poll;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
     _api = ref.read(cyclosQrApiProvider);
+    Future.microtask(_init);
   }
 
   @override
   void dispose() {
+    // Like the official app, leaving does not cancel the request: the payer
+    // may still be paying. It ends when paid, cancelled, or after it expires.
     _poll?.cancel();
     _amount.dispose();
-    final t = _ticket;
-    if (t != null && _ticketStatus == 'open') {
-      // Leave no open ticket behind.
-      _api.cancelTicket(t).ignore();
-    }
+    _note.dispose();
     super.dispose();
   }
 
-  Future<void> _createTicket() async {
-    final amount = Money.fromInput(_amount.text);
-    if (amount == null || amount <= 0) {
-      setState(() => _error = 'Enter the amount to charge.');
-      return;
-    }
-    setState(() => _error = null);
+  Future<void> _run(Future<void> Function() body) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final api = _api;
-      final number = await api.createTicket(amount: amount);
-      if (!mounted) {
-        api.cancelTicket(number).ignore();
-        return;
-      }
-      setState(() {
-        _ticket = number;
-        _ticketStatus = 'open';
-      });
-      _poll = Timer.periodic(const Duration(seconds: 3), (_) async {
-        try {
-          final t = await api.ticket(number);
-          if (!mounted) return;
-          setState(() => _ticketStatus = t.status.toLowerCase());
-          if (!t.isOpen) {
-            _poll?.cancel();
-            ref.invalidate(accountsProvider);
-          }
-        } on ApiException {
-          // Keep polling; a network blip should not end the sale.
-        }
-      });
+      await body();
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _loading = false;
+        });
+      }
     }
+  }
+
+  List<PaymentType> get _types => _allTypes
+      .where((t) => t.toId == null || t.toId == _account?.typeKey)
+      .toList();
+
+  Future<void> _init() => _run(() async {
+        final d = await _api.dataForNewTicket();
+        if (d.accounts.isEmpty || d.paymentTypes.isEmpty) {
+          throw ApiException(tr('Your account cannot receive QR payments. Please contact Nchemty.', 'Votre compte ne peut pas recevoir de paiements QR. Veuillez contacter Nchemty.'));
+        }
+        if (!mounted) return;
+        setState(() {
+          _accounts = d.accounts;
+          _allTypes = d.paymentTypes;
+          _account = d.accounts.first;
+        });
+        await _pickType();
+      });
+
+  Future<void> _pickType([PaymentType? wanted]) async {
+    final types = _types;
+    if (types.isEmpty) {
+      setState(() {
+        _type = null;
+        _rules = null;
+      });
+      throw ApiException(tr('This account cannot receive QR payments.', 'Ce compte ne peut pas recevoir de paiements QR.'));
+    }
+    final t = wanted ?? types.first;
+    setState(() {
+      _type = t;
+      _rules = null;
+    });
+    final d = await _api.dataForNewTicket(type: t.id);
+    if (!mounted) return;
+    setState(() {
+      _rules = d.rules ?? PaymentTypeRules();
+      final fixed = _rules!.fixedAmount;
+      if (fixed != null && fixed > 0) _amount.text = fixed.round().toString();
+    });
+  }
+
+  Future<void> _create() async {
+    if (!_form.currentState!.validate()) return;
+    await _run(() async {
+      final t = await _api.newTicket(
+        type: _type!.id,
+        amount: Money.fromInput(_amount.text)!,
+        description: _note.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() => _ticket = t);
+      _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+    });
+  }
+
+  Future<void> _refresh() async {
+    final t = _ticket;
+    if (t == null) return;
+    try {
+      final now = await _api.ticket(t.number);
+      if (!mounted) return;
+      setState(() => _ticket = TicketInfo(
+            number: t.number,
+            status: now.status,
+            amount: t.amount,
+            payeeName: t.payeeName,
+            description: t.description,
+            approveUrl: t.approveUrl,
+            transactionNumber: now.transactionNumber,
+          ));
+      if (!now.isOpen) {
+        _poll?.cancel();
+        if (now.isPaid) ref.invalidate(accountsProvider);
+      }
+    } on ApiException {
+      // A network blip should not end the sale; keep polling.
+    }
+  }
+
+  Future<void> _cancel() async {
+    final t = _ticket;
+    _poll?.cancel();
+    if (t != null && t.isOpen) {
+      await _run(() => _api.cancelTicket(t.number));
+    }
+    if (mounted) setState(() => _ticket = null);
+  }
+
+  void _newRequest() => setState(() {
+        _ticket = null;
+        _amount.clear();
+        _note.clear();
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final t = _ticket;
+    return t == null ? _buildForm(context) : _buildTicket(context, t);
+  }
+
+  Widget _errorBox(BuildContext context) => _error == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_error!.message, style: const TextStyle(color: AppColors.debit)),
+            if (_error!.details != null)
+              TextButton(
+                  onPressed: () => showApiError(context, _error!),
+                  child: Text(tr('Details', 'Détails'))),
+          ]),
+        );
+
+  Widget _buildForm(BuildContext context) {
+    final s = S.of(ref);
+    final rules = _rules;
+    final descriptionMode = rules?.descriptionAvailability ?? 'optional';
+    return Form(
+      key: _form,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (_accounts.length > 1)
+            DropdownButtonFormField<Account>(
+              initialValue: _account,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('To account', 'Compte crédité')),
+              items: [
+                for (final a in _accounts)
+                  DropdownMenuItem(value: a, child: Text(a.typeName)),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (a) {
+                      setState(() => _account = a);
+                      _run(_pickType);
+                    },
+            ),
+          if (_types.length > 1) ...[
+            const SizedBox(height: 16),
+            DropdownButtonFormField<PaymentType>(
+              key: ValueKey(_account?.id),
+              initialValue: _type,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('Transfer type', 'Type de virement')),
+              items: [
+                for (final t in _types) DropdownMenuItem(value: t, child: Text(t.name)),
+              ],
+              onChanged: _busy ? null : (t) => _run(() => _pickType(t)),
+            ),
+          ],
+          if (rules != null) ...[
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _amount,
+              enabled: !_busy && (rules.fixedAmount ?? 0) <= 0,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+              decoration: InputDecoration(labelText: s.t('amount')),
+              validator: (v) =>
+                  (Money.fromInput(v ?? '') ?? 0) <= 0 ? tr('Enter an amount', 'Saisissez un montant') : null,
+            ),
+            if (descriptionMode != 'disabled') ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _note,
+                enabled: !_busy,
+                maxLength: 100,
+                decoration: InputDecoration(
+                    labelText: descriptionMode == 'required' ? tr('Description', 'Description') : s.t('note')),
+                validator: (v) => descriptionMode == 'required' && (v == null || v.trim().isEmpty)
+                    ? tr('A description is required', 'Une description est requise')
+                    : null,
+              ),
+            ],
+          ],
+          _errorBox(context),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _busy || rules == null ? null : _create,
+            icon: const Icon(Icons.qr_code_2),
+            label: Text(tr('Show QR code', 'Afficher le code QR')),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tr('The payer scans this code with the Nchemty app and confirms. Keep this screen open to see when the money arrives; the request stays valid for a day unless you cancel it.', 'Le payeur scanne ce code avec l\'application Nchemty et confirme. Gardez cet écran ouvert pour voir quand l\'argent arrive ; la demande reste valable un jour sauf si vous l\'annulez.'),
+            style: const TextStyle(color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTicket(BuildContext context, TicketInfo t) {
+    final paid = t.isPaid;
+    final ended = !t.isOpen && !paid;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(children: [
+              Text(Money.xaf(t.amount),
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+              if (t.description?.isNotEmpty == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(t.description!, style: const TextStyle(color: AppColors.muted)),
+                ),
+              const SizedBox(height: 16),
+              if (paid)
+                const SizedBox(
+                  height: 240,
+                  child: Center(
+                      child: Icon(Icons.check_circle, color: AppColors.credit, size: 120)),
+                )
+              else
+                Opacity(
+                  opacity: ended ? 0.25 : 1,
+                  child: Image.network(
+                    _api.ticketQrUrl(t.number),
+                    headers: _api.imageHeaders,
+                    width: 240,
+                    height: 240,
+                    semanticLabel: tr('QR code to pay ${Money.xaf(t.amount)}', 'Code QR pour payer ${Money.xaf(t.amount)}'),
+                    errorBuilder: (_, __, ___) => SizedBox(
+                        width: 240,
+                        height: 240,
+                        child: Center(child: Text(tr('Could not load the QR code', 'Impossible de charger le code QR')))),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (t.isOpen) ...[
+                    const SizedBox(
+                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 10),
+                  ],
+                  Text(
+                    paid
+                        ? tr('Paid', 'Payé')
+                        : t.isOpen
+                            ? tr('Waiting for payment…', 'En attente de paiement…')
+                            : '${tr('This request', 'Cette demande')} ${t.status}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: paid ? AppColors.credit : AppColors.ink),
+                  ),
+                ],
+              ),
+              if (paid && t.transactionNumber != null) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${tr('Reference', 'Référence')} : ${t.transactionNumber}',
+                      style: const TextStyle(color: AppColors.muted)),
+                ),
+                TextButton.icon(
+                  onPressed: () => context.push(
+                      '/transfer-details/${Uri.encodeComponent(CyclosApi.escapeNumeric(t.transactionNumber!))}'),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text(tr('View receipt', 'Voir le reçu')),
+                ),
+              ],
+            ]),
+          ),
+        ),
+        _errorBox(context),
+        const SizedBox(height: 16),
+        if (t.isOpen) ...[
+          if (t.approveUrl != null)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: t.approveUrl!));
+                ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(tr('Payment link copied', 'Lien de paiement copié'))));
+              },
+              icon: const Icon(Icons.link),
+              label: Text(tr('Copy payment link', 'Copier le lien de paiement')),
+            ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _busy ? null : _cancel,
+            child: Text(tr('Cancel request', 'Annuler la demande')),
+          ),
+        ] else
+          FilledButton(onPressed: _newRequest, child: Text(tr('New request', 'Nouvelle demande'))),
+      ],
+    );
+  }
+}
+
+/// The member's permanent "pay me" QR: their QR token if Cyclos issued one
+/// (the same codes as /pay/... links), else an easy-invoice QR with an
+/// optional amount.
+class _MyQrTab extends ConsumerStatefulWidget {
+  const _MyQrTab();
+  @override
+  ConsumerState<_MyQrTab> createState() => _MyQrTabState();
+}
+
+class _MyQrTabState extends ConsumerState<_MyQrTab>
+    with AutomaticKeepAliveClientMixin {
+  final _amount = TextEditingController();
+  late final CyclosQrApi _api;
+  bool _loading = true;
+  String? _tokenId;
+  int? _requested;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _api = ref.read(cyclosQrApiProvider);
+    Future.microtask(() async {
+      String? id;
+      try {
+        id = await _api.myQrTokenId();
+      } on ApiException {
+        id = null; // fall back to the easy-invoice QR
+      }
+      if (mounted) {
+        setState(() {
+          _tokenId = id;
+          _loading = false;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final user = ref.watch(authProvider.select((a) => a.user));
-    final api = _api;
-    final main = ref.watch(mainAccountProvider).valueOrNull;
-    final ticket = _ticket;
-    final qrUrl = ticket != null
-        ? api.ticketQrUrl(ticket)
-        : (user == null ? null : api.easyInvoiceQrUrl(user.id, amount: _requested));
-
-    return Scaffold(
-      backgroundColor: AppColors.green,
-      appBar: AppBar(
-        backgroundColor: AppColors.green,
-        foregroundColor: Colors.white,
-        title: const Text('Receive money',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    Text(user?.display ?? '',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                    if (main != null)
-                      Text('${main.typeName} ${main.maskedNumber}',
-                          style: const TextStyle(color: AppColors.muted)),
-                    const SizedBox(height: 16),
-                    if (qrUrl != null)
-                      Image.network(
-                        qrUrl,
-                        key: ValueKey(qrUrl),
-                        headers: api.imageHeaders,
-                        width: 232,
-                        height: 232,
-                        semanticLabel: 'QR code for receiving a payment',
-                        errorBuilder: (_, __, ___) => const SizedBox(
-                            width: 232,
-                            height: 232,
-                            child: Center(child: Text('Could not load the QR code'))),
-                      ),
-                    const SizedBox(height: 12),
-                    if (ticket != null)
-                      Text(switch (_ticketStatus) {
-                        'open' => 'Waiting for the customer to pay…',
-                        'processed' || 'approved' => 'Paid',
-                        _ => 'Ticket ${_ticketStatus ?? ''}',
-                      },
-                          style: const TextStyle(fontWeight: FontWeight.w700))
-                    else if (_requested != null)
-                      Text(Money.xaf(_requested),
-                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            if (ticket == null) ...[
-              TextField(
-                controller: _amount,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                    labelText: 'Ask for an amount (optional)'),
-                onChanged: (v) => setState(() => _requested = Money.fromInput(v)),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(_error!, style: const TextStyle(color: AppColors.goldLight)),
-              ],
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    // A fixed amount needs the easy-invoice QR; the token QR has none.
+    final useToken = _tokenId != null && (_requested ?? 0) <= 0;
+    final url = useToken
+        ? _api.tokenQrUrl(_tokenId!)
+        : (user == null ? null : _api.easyInvoiceQrUrl(user.id, amount: _requested));
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(children: [
+              Text(user?.display ?? '',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               const SizedBox(height: 16),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white54),
-                  minimumSize: const Size.fromHeight(52),
+              if (url != null)
+                Image.network(
+                  url,
+                  key: ValueKey(url),
+                  headers: _api.imageHeaders,
+                  width: 240,
+                  height: 240,
+                  semanticLabel: tr('Your QR code for receiving payments', 'Votre code QR pour recevoir des paiements'),
+                  errorBuilder: (_, __, ___) => SizedBox(
+                      width: 240,
+                      height: 240,
+                      child: Center(child: Text(tr('Could not load the QR code', 'Impossible de charger le code QR')))),
                 ),
-                onPressed: _createTicket,
-                child: const Text('Charge a customer (one-time QR)'),
-              ),
-            ],
-          ],
+              if ((_requested ?? 0) > 0) ...[
+                const SizedBox(height: 12),
+                Text(Money.xaf(_requested),
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              ],
+            ]),
+          ),
         ),
-      ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _amount,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(labelText: tr('Ask for an amount (optional)', 'Demander un montant (facultatif)')),
+          onChanged: (v) => setState(() => _requested = Money.fromInput(v)),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          tr('Anyone with the Nchemty app can scan this code to pay you. For a sale, use Request payment so you see when it is paid.', 'Toute personne disposant de l\'application Nchemty peut scanner ce code pour vous payer. Pour une vente, utilisez Demander un paiement afin de voir quand c\'est payé.'),
+          style: const TextStyle(color: AppColors.muted),
+        ),
+      ],
     );
   }
 }
