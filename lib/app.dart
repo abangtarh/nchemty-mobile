@@ -105,6 +105,7 @@ class _NchemtyAppState extends ConsumerState<NchemtyApp>
     });
     final router = ref.watch(routerProvider);
     final locale = ref.watch(localeProvider);
+    appLang = locale.languageCode; // keep the inline-text helper tr() in step
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _resetIdle(),

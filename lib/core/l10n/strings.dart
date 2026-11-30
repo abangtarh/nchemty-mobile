@@ -112,3 +112,11 @@ class LocaleNotifier extends Notifier<Locale> {
 }
 
 final localeProvider = NotifierProvider<LocaleNotifier, Locale>(LocaleNotifier.new);
+
+/// Current UI language, kept in step by the app root (see NchemtyApp.build).
+/// Lets inline text be localised without threading a [WidgetRef] everywhere —
+/// use [tr] in widgets, sheets, dialogs and PDFs that don't already hold `s`.
+String appLang = 'en';
+
+/// Pick the string for the current language. `tr('Deposit', 'Dépôt')`.
+String tr(String en, String fr) => appLang == 'fr' ? fr : en;

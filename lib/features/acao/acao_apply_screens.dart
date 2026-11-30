@@ -21,7 +21,7 @@ Future<void> _submitted(BuildContext context, String title, String message) asyn
       icon: const Icon(Icons.check_circle, color: AppColors.credit, size: 40),
       title: Text(title),
       content: Text(message),
-      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done'))],
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done', 'Terminé')))],
     ),
   );
   if (context.mounted) context.pop();
@@ -83,13 +83,15 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Submit application?'),
+        title: Text(tr('Submit application?', 'Soumettre la demande ?')),
         content: Text(p.applicationFee == null
-            ? 'An application fee is charged now from your account.'
-            : 'The application fee of ${Money.xaf(p.applicationFee!)} is charged now from your account.'),
+            ? tr('An application fee is charged now from your account.',
+                'Des frais de dossier sont prélevés maintenant sur votre compte.')
+            : tr('The application fee of ${Money.xaf(p.applicationFee!)} is charged now from your account.',
+                'Les frais de dossier de ${Money.xaf(p.applicationFee!)} sont prélevés maintenant sur votre compte.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Submit')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel', 'Annuler'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Submit', 'Soumettre'))),
         ],
       ),
     );
@@ -107,9 +109,9 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
       if (!mounted) return;
       await _submitted(
         context,
-        'Application submitted',
-        'Reference $ref_. An account officer will review it. On approval your term starts'
-            '${p.setupFee == null ? '' : ' and the setup fee of ${Money.xaf(p.setupFee!)} is charged'}.',
+        tr('Application submitted', 'Demande soumise'),
+        tr('Reference $ref_. An account officer will review it. On approval your term starts', 'Référence $ref_. Un agent l\'examinera. À l\'approbation, votre terme démarre') +
+            (p.setupFee == null ? '' : tr(' and the setup fee of ${Money.xaf(p.setupFee!)} is charged', ' et les frais d\'ouverture de ${Money.xaf(p.setupFee!)} sont prélevés')) + '.',
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -126,7 +128,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
   Widget build(BuildContext context) {
     final products = ref.watch(_productsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Open a savings account')),
+      appBar: AppBar(title: Text(tr('Open a savings account', 'Ouvrir un compte d\'épargne'))),
       body: products.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: ErrorRetry(error: e, onRetry: () => ref.invalidate(_productsProvider))),
@@ -141,11 +143,12 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                   color: AppColors.goldLight,
                   child: Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Text(
-                        '${list.first.rateYear ?? 'This year\'s'} rates are not published yet, so new applications are closed for now.'),
+                    child: Text(tr(
+                        '${list.first.rateYear ?? 'This year\'s'} rates are not published yet, so new applications are closed for now.',
+                        'Les taux ${list.first.rateYear ?? 'de cette année'} ne sont pas encore publiés ; les nouvelles demandes sont closes pour l\'instant.')),
                   ),
                 ),
-              const Text('1. Choose a product', style: TextStyle(fontWeight: FontWeight.w800)),
+              Text(tr('1. Choose a product', '1. Choisissez un produit'), style: const TextStyle(fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
               for (final prod in list)
                 Card(
@@ -176,13 +179,13 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                 ),
               if (p != null) ...[
                 const SizedBox(height: 16),
-                const Text('2. Choose a term', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(tr('2. Choose a term', '2. Choisissez une durée'), style: const TextStyle(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final term in p.terms)
                     ChoiceChip(
                       label: Text(
-                          '${term.code} · ${term.days} days${term.ratePa == null ? '' : ' · ${term.ratePa}%'}'),
+                          '${term.code} · ${term.days} ${tr('days', 'jours')}${term.ratePa == null ? '' : ' · ${term.ratePa}%'}'),
                       selected: t?.code == term.code,
                       onSelected: (_) {
                         setState(() => _term = term);
@@ -194,7 +197,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                 TextField(
                   controller: _goal,
                   decoration: const InputDecoration(
-                      labelText: 'Savings goal (optional)', hintText: 'e.g. School fees, land'),
+                      labelText: tr('Savings goal (optional)', 'Objectif d\'épargne (facultatif)'), hintText: tr('e.g. School fees, land', 'ex. Frais de scolarité, terrain')),
                 ),
               ],
               if (p != null && t != null) ...[
@@ -203,22 +206,22 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(children: [
-                      SummaryRow('Product', p.name),
-                      SummaryRow('Term', '${t.code} — ${t.days} days'),
-                      SummaryRow('Interest rate', t.ratePa == null ? 'Pending' : '${t.ratePa}% p.a.'),
-                      if (p.depositCeiling != null) SummaryRow('Deposit ceiling', Money.xaf(p.depositCeiling!)),
-                      SummaryRow('Application fee',
+                      SummaryRow(tr('Product', 'Produit'), p.name),
+                      SummaryRow(tr('Term', 'Durée'), '${t.code} — ${t.days} ' + tr('days', 'jours')),
+                      SummaryRow(tr('Interest rate', 'Taux d\'intérêt'), t.ratePa == null ? tr('Pending', 'En attente') : '${t.ratePa}% p.a.'),
+                      if (p.depositCeiling != null) SummaryRow(tr('Deposit ceiling', 'Plafond de dépôt'), Money.xaf(p.depositCeiling!)),
+                      SummaryRow(tr('Application fee', 'Frais de dossier'),
                           p.applicationFee == null ? '—' : '${Money.xaf(p.applicationFee!)} (now)'),
-                      SummaryRow('Setup fee',
+                      SummaryRow(tr('Setup fee', 'Frais d\'ouverture'),
                           p.setupFee == null ? '—' : '${Money.xaf(p.setupFee!)} (if approved)'),
                       if (p.penaltyPct != null)
-                        SummaryRow('Early withdrawal', '${p.penaltyPct}% of accrued interest'),
-                      const SummaryRow('Start date', 'On approval'),
+                        SummaryRow(tr('Early withdrawal', 'Retrait anticipé'), '${p.penaltyPct}% ' + tr('of accrued interest', 'des intérêts courus')),
+                      SummaryRow(tr('Start date', 'Date de début'), tr('On approval', 'À l\'approbation')),
                     ]),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text('3. Read and sign the terms', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(tr('3. Read and sign the terms', '3. Lisez et signez les conditions'), style: const TextStyle(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
                 if (_termsBusy)
                   const Padding(
@@ -233,7 +236,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     child: _busy
                         ? const SizedBox(
                             width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Submit application'),
+                        : Text(tr('Submit application', 'Soumettre la demande')),
                   )
                 else if (_termsErr != null)
                   Card(
@@ -243,7 +246,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(_termsErr!.message),
                         const SizedBox(height: 8),
-                        TextButton(onPressed: _loadTerms, child: const Text('Try again')),
+                        TextButton(onPressed: _loadTerms, child: Text(tr('Try again', 'Réessayer'))),
                       ]),
                     ),
                   )
@@ -293,8 +296,8 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     textCapitalization: TextCapitalization.words,
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
-                      labelText: 'Type your full name to sign',
-                      hintText: 'As on your account',
+                      labelText: tr('Type your full name to sign', 'Saisissez votre nom complet pour signer'),
+                      hintText: tr('As on your account', 'Tel qu\'il figure sur votre compte'),
                     ),
                   ),
                   CheckboxListTile(
@@ -302,8 +305,9 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     value: _agreed,
                     onChanged: (v) => setState(() => _agreed = v ?? false),
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text(
-                        'I have read and agree to these terms, and authorise the fees above.'),
+                    title: Text(tr(
+                        'I have read and agree to these terms, and authorise the fees above.',
+                        'J\'ai lu et j\'accepte ces conditions, et j\'autorise les frais ci-dessus.')),
                   ),
                   const SizedBox(height: 8),
                   FilledButton(
@@ -317,7 +321,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     child: _busy
                         ? const SizedBox(
                             width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Sign & submit application'),
+                        : Text(tr('Sign & submit application', 'Signer et soumettre')),
                   ),
                 ],
               ],
@@ -359,14 +363,14 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
     final agreed = await acknowledgeTerms(
       context,
       ref,
-      title: 'Loan terms',
-      confirmLabel: 'Agree & submit',
+      title: tr('Loan terms', 'Conditions du prêt'),
+      confirmLabel: tr('Agree & submit', 'Accepter et soumettre'),
       points: [
-        'The interest rate and any fees are set by Nchemty when the loan is approved.',
-        'You commit to repay ${Money.xaf(amount)} with interest over $_months month(s), on the schedule you will receive.',
-        'Missed or late repayments may incur penalties and affect future borrowing.',
-        'A guarantor or other security may be required before disbursement.',
-        'The application is reviewed by the branch manager, operations manager and credit committee.',
+        tr('The interest rate and any fees are set by Nchemty when the loan is approved.', 'Le taux d\'intérêt et les frais éventuels sont fixés par Nchemty à l\'approbation du prêt.'),
+        tr('You commit to repay ${Money.xaf(amount)} with interest over $_months month(s), on the schedule you will receive.', 'Vous vous engagez à rembourser ${Money.xaf(amount)} avec intérêts sur $_months mois, selon l\'échéancier qui vous sera remis.'),
+        tr('Missed or late repayments may incur penalties and affect future borrowing.', 'Les retards ou défauts de remboursement peuvent entraîner des pénalités et affecter vos futurs emprunts.'),
+        tr('A guarantor or other security may be required before disbursement.', 'Un garant ou une autre sûreté peut être exigé avant le déblocage.'),
+        tr('The application is reviewed by the branch manager, operations manager and credit committee.', 'La demande est examinée par le chef d\'agence, le responsable des opérations et le comité de crédit.'),
       ],
     );
     if (!agreed || !mounted) return;
@@ -378,9 +382,8 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
       if (!mounted) return;
       await _submitted(
         context,
-        'Loan application submitted',
-        'Reference $r. It is reviewed by the branch manager, the operations manager and the '
-            'credit committee, in that order. You can follow each step under Loans.',
+        tr('Loan application submitted', 'Demande de prêt soumise'),
+        tr('Reference $r. It is reviewed by the branch manager, the operations manager and the credit committee, in that order. You can follow each step under Loans.', 'Référence $r. Elle est examinée par le chef d\'agence, le responsable des opérations puis le comité de crédit, dans cet ordre. Vous pouvez suivre chaque étape sous Prêts.'),
       );
     } on ApiException catch (e) {
       if (mounted) showApiError(context, e);
@@ -393,7 +396,7 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
   Widget build(BuildContext context) {
     final valid = (_amountValue ?? 0) > 0 && _purpose.text.trim().isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('Apply for a loan')),
+      appBar: AppBar(title: Text(tr('Apply for a loan', 'Demander un prêt'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -401,16 +404,16 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
             controller: _amount,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: 'Amount (XAF)', hintText: 'e.g. 450000'),
+            decoration: InputDecoration(labelText: tr('Amount (XAF)', 'Montant (XAF)'), hintText: tr('e.g. 450000', 'ex. 450000')),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
             initialValue: _months,
-            decoration: const InputDecoration(labelText: 'Repay over'),
+            decoration: InputDecoration(labelText: tr('Repay over', 'Remboursement sur')),
             items: [
               for (final m in const [3, 6, 9, 12, 18, 24, 36])
-                DropdownMenuItem(value: m, child: Text('$m months')),
+                DropdownMenuItem(value: m, child: Text('$m ' + tr('months', 'mois'))),
             ],
             onChanged: (v) => setState(() => _months = v ?? _months),
           ),
@@ -418,21 +421,24 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
           TextField(
             controller: _purpose,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Purpose', hintText: 'e.g. Shop stock'),
+            decoration: InputDecoration(labelText: tr('Purpose', 'Objet'), hintText: tr('e.g. Shop stock', 'ex. Stock de boutique')),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'The interest rate is set by Nchemty. Your application is reviewed by the branch '
-            'manager, the operations manager and the credit committee before the loan is granted.',
-            style: TextStyle(color: AppColors.muted),
+          Text(
+            tr(
+                'The interest rate is set by Nchemty. Your application is reviewed by the branch '
+                    'manager, the operations manager and the credit committee before the loan is granted.',
+                'Le taux d\'intérêt est fixé par Nchemty. Votre demande est examinée par le chef '
+                    'd\'agence, le responsable des opérations et le comité de crédit avant l\'octroi du prêt.'),
+            style: const TextStyle(color: AppColors.muted),
           ),
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _busy || !valid ? null : _submit,
             child: _busy
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Submit application'),
+                : Text(tr('Submit application', 'Soumettre la demande')),
           ),
         ],
       ),

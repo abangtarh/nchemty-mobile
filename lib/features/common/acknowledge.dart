@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n/strings.dart';
 import '../auth/auth_controller.dart';
 
 /// Show the key terms of a money-moving action and require the member to read
@@ -15,12 +16,15 @@ Future<bool> acknowledgeTerms(
   WidgetRef ref, {
   required String title,
   required List<String> points,
-  String confirmLabel = 'Agree & continue',
+  String? confirmLabel,
 }) async {
   final agreed = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => _AcknowledgeSheet(title: title, points: points, confirmLabel: confirmLabel),
+    builder: (_) => _AcknowledgeSheet(
+        title: title,
+        points: points,
+        confirmLabel: confirmLabel ?? tr('Agree & continue', 'Accepter et continuer')),
   );
   if (agreed != true || !context.mounted) return false;
   return ref.read(authProvider.notifier).confirmIdentity('Confirm: $title');
@@ -84,14 +88,17 @@ class _AcknowledgeSheetState extends State<_AcknowledgeSheet> {
             controller: _name,
             textCapitalization: TextCapitalization.words,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Type your full name to confirm'),
+            decoration: InputDecoration(
+                labelText: tr('Type your full name to confirm',
+                    'Saisissez votre nom complet pour confirmer')),
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             value: _agreed,
             onChanged: (v) => setState(() => _agreed = v ?? false),
-            title: const Text('I have read and agree to these terms.'),
+            title: Text(tr('I have read and agree to these terms.',
+                'J\'ai lu et j\'accepte ces conditions.')),
           ),
           FilledButton(
             onPressed: ok ? () => Navigator.pop(context, true) : null,
