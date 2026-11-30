@@ -110,8 +110,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
       await _submitted(
         context,
         tr('Application submitted', 'Demande soumise'),
-        tr('Reference $ref_. An account officer will review it. On approval your term starts', 'Référence $ref_. Un agent l\'examinera. À l\'approbation, votre terme démarre') +
-            (p.setupFee == null ? '' : tr(' and the setup fee of ${Money.xaf(p.setupFee!)} is charged', ' et les frais d\'ouverture de ${Money.xaf(p.setupFee!)} sont prélevés')) + '.',
+        '${tr('Reference $ref_. An account officer will review it. On approval your term starts', 'Référence $ref_. Un agent l\'examinera. À l\'approbation, votre terme démarre')}${p.setupFee == null ? '' : tr(' and the setup fee of ${Money.xaf(p.setupFee!)} is charged', ' et les frais d\'ouverture de ${Money.xaf(p.setupFee!)} sont prélevés')}.',
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -196,8 +195,9 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _goal,
-                  decoration: const InputDecoration(
-                      labelText: tr('Savings goal (optional)', 'Objectif d\'épargne (facultatif)'), hintText: tr('e.g. School fees, land', 'ex. Frais de scolarité, terrain')),
+                  decoration: InputDecoration(
+                      labelText: tr('Savings goal (optional)', 'Objectif d\'épargne (facultatif)'),
+                      hintText: tr('e.g. School fees, land', 'ex. Frais de scolarité, terrain')),
                 ),
               ],
               if (p != null && t != null) ...[
@@ -207,7 +207,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(children: [
                       SummaryRow(tr('Product', 'Produit'), p.name),
-                      SummaryRow(tr('Term', 'Durée'), '${t.code} — ${t.days} ' + tr('days', 'jours')),
+                      SummaryRow(tr('Term', 'Durée'), '${t.code} — ${t.days} ${tr('days', 'jours')}'),
                       SummaryRow(tr('Interest rate', 'Taux d\'intérêt'), t.ratePa == null ? tr('Pending', 'En attente') : '${t.ratePa}% p.a.'),
                       if (p.depositCeiling != null) SummaryRow(tr('Deposit ceiling', 'Plafond de dépôt'), Money.xaf(p.depositCeiling!)),
                       SummaryRow(tr('Application fee', 'Frais de dossier'),
@@ -215,7 +215,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                       SummaryRow(tr('Setup fee', 'Frais d\'ouverture'),
                           p.setupFee == null ? '—' : '${Money.xaf(p.setupFee!)} (if approved)'),
                       if (p.penaltyPct != null)
-                        SummaryRow(tr('Early withdrawal', 'Retrait anticipé'), '${p.penaltyPct}% ' + tr('of accrued interest', 'des intérêts courus')),
+                        SummaryRow(tr('Early withdrawal', 'Retrait anticipé'), '${p.penaltyPct}% ${tr('of accrued interest', 'des intérêts courus')}'),
                       SummaryRow(tr('Start date', 'Date de début'), tr('On approval', 'À l\'approbation')),
                     ]),
                   ),
@@ -295,7 +295,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                     controller: _sign,
                     textCapitalization: TextCapitalization.words,
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: tr('Type your full name to sign', 'Saisissez votre nom complet pour signer'),
                       hintText: tr('As on your account', 'Tel qu\'il figure sur votre compte'),
                     ),
@@ -413,7 +413,7 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
             decoration: InputDecoration(labelText: tr('Repay over', 'Remboursement sur')),
             items: [
               for (final m in const [3, 6, 9, 12, 18, 24, 36])
-                DropdownMenuItem(value: m, child: Text('$m ' + tr('months', 'mois'))),
+                DropdownMenuItem(value: m, child: Text('$m ${tr('months', 'mois')}')),
             ],
             onChanged: (v) => setState(() => _months = v ?? _months),
           ),

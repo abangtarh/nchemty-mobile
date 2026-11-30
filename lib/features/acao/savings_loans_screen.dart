@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 
+import '../../core/l10n/strings.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
@@ -149,7 +150,7 @@ class _SavingsTab extends ConsumerWidget {
               ref.invalidate(acaoAccountsProvider);
             },
             icon: const Icon(Icons.savings_outlined),
-            label: Text(tr('Open a savings account', 'Ouvrir un compte d'épargne')),
+            label: Text(tr('Open a savings account', 'Ouvrir un compte d\'épargne')),
           ),
           const SizedBox(height: 16),
           ...accounts.when<List<Widget>>(
@@ -457,7 +458,7 @@ class SavingsDetailScreen extends ConsumerWidget {
 
   Future<void> _deposit(BuildContext context, WidgetRef ref, AcaoSavingsAccount a) async {
     final amount = await _amountSheet(context,
-        title: tr('Deposit into savings', 'Dépôt sur l\'épargne'), hint: tr('Amount', 'Montant'), ceiling: a.depositCeiling);
+        title: tr('Deposit into savings', 'Dépôt sur l\'épargne'), hint: tr('Amount', 'Montant'));
     if (amount == null || !context.mounted) return;
     if (!await _unlock(context, ref, 'Confirm the deposit')) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -491,7 +492,7 @@ class SavingsDetailScreen extends ConsumerWidget {
     final res = await showModalBottomSheet<_ScheduleInput>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ScheduleSheet(ceiling: a.depositCeiling),
+      builder: (_) => const _ScheduleSheet(),
     );
     if (res == null || !context.mounted) return;
     if (!await _unlock(context, ref, 'Confirm the standing order')) return;
@@ -540,7 +541,7 @@ class SavingsDetailScreen extends ConsumerWidget {
       }
     }
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Savings account', 'Compte d'épargne'))),
+      appBar: AppBar(title: Text(tr('Savings account', 'Compte d\'épargne'))),
       body: a == null
           ? (accounts.isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -580,7 +581,6 @@ class SavingsDetailScreen extends ConsumerWidget {
                     a.currentRatePa == null ? 'Not yet published' : '${a.currentRatePa}% p.a.'),
                 if (a.termStart != null) SummaryRow('Started', _df.format(a.termStart!)),
                 if (a.maturity != null) SummaryRow('Matures', _df.format(a.maturity!)),
-                if (a.depositCeiling != null) SummaryRow('Deposit ceiling', '${Money.xaf(a.depositCeiling!)} a day'),
                 if (a.status == 'matured' && a.payoutPrincipal != null)
                   SummaryRow('Paid out',
                       '${Money.xaf(a.payoutPrincipal!)} + ${Money.xaf(a.payoutInterest ?? 0)} interest'),
@@ -871,7 +871,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                 : () => Navigator.pop(
                       context,
                       _ScheduleInput(
-                        amount: v!,
+                        amount: v,
                         frequency: _freq,
                         startOn: _iso(_start),
                         endOn: _freq == 'once' ? null : (_end == null ? null : _iso(_end!)),
