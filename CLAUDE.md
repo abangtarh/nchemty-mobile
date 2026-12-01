@@ -53,7 +53,8 @@ Developer: Abang (Sure Engineering & Technologies). Develops on Windows 11
   payee's receive type; this applies to easy invoices only.
 - **Forgot password**: sign-in screen has a "Forgot password?" link that opens
   Cyclos's own forgotten-password web page in the in-app browser
-  (`Env.forgotPasswordUrl`, default `<Cyclos web host>/forgot-password`;
+  (`Env.forgotPasswordUrl`, default Nchemty's classic Cyclos reset page
+  `ebank.nchemty.com/nchemty/classic#login|access.login.forgot-password`;
   override with `--dart-define=FORGOT_PASSWORD_URL=...`, `off` to hide).
   Reset is done on Cyclos (identifier, e-mail/SMS code, captcha, security
   question) — no native reset flow, to avoid guessing endpoints/captcha.

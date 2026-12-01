@@ -44,15 +44,12 @@ class Env {
   /// Cyclos's own "forgotten password" web page, opened in the in-app browser
   /// from the sign-in screen. Cyclos handles the reset there (identifier,
   /// e-mail/SMS code, captcha, security question as configured). Defaults to
-  /// `<Cyclos web host>/forgot-password` (the cyclos4-ui route); override with
+  /// Nchemty's classic Cyclos page (confirmed by Abang); override with
   /// --dart-define=FORGOT_PASSWORD_URL=... or `off` to hide the link.
   static String get forgotPasswordUrl {
     if (_forgotPasswordDefine == 'off') return '';
     if (_forgotPasswordDefine.isNotEmpty) return _forgotPasswordDefine;
-    final api = Uri.parse(cyclosBaseUrl);
-    final segs = api.pathSegments.where((s) => s.isNotEmpty).toList();
-    if (segs.isNotEmpty && segs.last == 'api') segs.removeLast();
-    return api.replace(pathSegments: [...segs, 'forgot-password']).toString();
+    return 'https://ebank.nchemty.com/nchemty/classic#login%7Caccess.login.forgot-password';
   }
 
   static const _receiptVerifyDefine = String.fromEnvironment('RECEIPT_VERIFY_URL');
