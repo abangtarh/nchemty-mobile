@@ -209,6 +209,12 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
                       SummaryRow(tr('Product', 'Produit'), p.name),
                       SummaryRow(tr('Term', 'Durée'), '${t.code} — ${t.days} ${tr('days', 'jours')}'),
                       SummaryRow(tr('Interest rate', 'Taux d\'intérêt'), t.ratePa == null ? tr('Pending', 'En attente') : '${t.ratePa}% p.a.'),
+                      if (t.hasConsistencyBonus)
+                        SummaryRow(tr('Consistency bonus', 'Bonus de régularité'),
+                            '${t.bonusPct}% ${tr('if you save', 'si vous épargnez')} ≥${t.thresholdPct}% ${tr('of days', 'des jours')}'),
+                      if (t.hasStreakBonus)
+                        SummaryRow(tr('Streak bonus', 'Bonus de série'),
+                            '${Money.xaf(t.streakBonus!)} / ${t.streakDays} ${tr('day streak', 'jours de suite')}'),
                       if (p.depositCeiling != null) SummaryRow(tr('Deposit ceiling', 'Plafond de dépôt'), Money.xaf(p.depositCeiling!)),
                       SummaryRow(tr('Application fee', 'Frais de dossier'),
                           p.applicationFee == null ? '—' : '${Money.xaf(p.applicationFee!)} (now)'),

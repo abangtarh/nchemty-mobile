@@ -25,15 +25,40 @@ DateTime? _d(Object? v) => v == null ? null : DateTime.tryParse('$v')?.toLocal()
 // ── Savings (ACAO DailySaver) ──────────────────────────────────────────────
 
 class AcaoTerm {
-  const AcaoTerm({required this.code, required this.days, this.ratePa});
+  const AcaoTerm({
+    required this.code,
+    required this.days,
+    this.ratePa,
+    this.bonusPct,
+    this.thresholdPct,
+    this.streakDays,
+    this.streakBonus,
+  });
   final String code;
   final int days;
   final num? ratePa;
+
+  /// This year's bonuses for the term (null when the schedule is unpublished).
+  /// Consistency: pay in on at least [thresholdPct]% of the term's days to earn
+  /// [bonusPct]% of the average balance. Streak: every [streakDays] consecutive
+  /// days with a deposit earns [streakBonus] XAF.
+  final num? bonusPct;
+  final num? thresholdPct;
+  final int? streakDays;
+  final num? streakBonus;
+
+  bool get hasConsistencyBonus => (bonusPct ?? 0) > 0;
+  bool get hasStreakBonus => (streakDays ?? 0) > 0 && (streakBonus ?? 0) > 0;
+  bool get hasBonus => hasConsistencyBonus || hasStreakBonus;
 
   factory AcaoTerm.fromJson(Map<String, dynamic> j) => AcaoTerm(
         code: '${j['term_code']}',
         days: _n(j['days']).toInt(),
         ratePa: _nOrNull(j['interest_rate_pa']),
+        bonusPct: _nOrNull(j['consistency_bonus_pct']),
+        thresholdPct: _nOrNull(j['consistency_threshold_pct']),
+        streakDays: _nOrNull(j['streak_days'])?.toInt(),
+        streakBonus: _nOrNull(j['streak_bonus']),
       );
 }
 
