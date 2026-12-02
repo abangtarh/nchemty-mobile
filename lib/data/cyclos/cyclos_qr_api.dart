@@ -109,12 +109,16 @@ class CyclosQrApi {
       });
 
   /// POST /self/tickets — as the official "Receive QR payment" does.
+  /// [type] is optional: a ticket created without a fixed payment type lets
+  /// each payer pay with the type their own profile allows (a member pays by
+  /// user payment, an agent by cash in), which is what the "My QR" receive
+  /// code needs. [amount] is optional too (open-amount ticket).
   Future<TicketInfo> newTicket(
-          {required String type, required num amount, String? description}) =>
+          {String? type, num? amount, String? description}) =>
       _guard(() async {
         final res = await _dio.post<Map<String, dynamic>>('/self/tickets', data: {
-          'type': type,
-          'amount': amount.toString(),
+          if (type != null) 'type': type,
+          if (amount != null && amount > 0) 'amount': amount.toString(),
           if (description != null && description.isNotEmpty) 'description': description,
         });
         return TicketInfo.fromJson(res.data ?? const {});

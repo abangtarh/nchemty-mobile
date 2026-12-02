@@ -1015,6 +1015,9 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
   final _amount = TextEditingController();
   late final CyclosQrApi _api;
   int? _requested;
+  TicketInfo? _ticket;
+  bool _loading = true;
+  Object? _error;
 
   @override
   bool get wantKeepAlive => true;
@@ -1023,6 +1026,7 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
   void initState() {
     super.initState();
     _api = ref.read(cyclosQrApiProvider);
+    _create();
   }
 
   @override
@@ -1031,16 +1035,36 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
     super.dispose();
   }
 
+  /// A ticket is the QR format this instance resolves (/pay/{code}). Created
+  /// without a fixed payment type, so each payer pays with the type their own
+  /// profile allows — a member by user payment, an agent by cash in.
+  Future<void> _create() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final t = await _api.newTicket(amount: _requested);
+      if (mounted) {
+        setState(() {
+          _ticket = t;
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e;
+          _loading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final user = ref.watch(authProvider.select((a) => a.user));
-    // Always the easy-invoice QR: it encodes a /pay/{code} link that any
-    // scanner resolves to this payee. The Cyclos token QR is not
-    // scanner-resolvable, so it showed "No member or payment matches".
-    final url = user == null
-        ? null
-        : _api.easyInvoiceQrUrl(user.id, amount: (_requested ?? 0) > 0 ? _requested : null);
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -1051,23 +1075,52 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
               Text(user?.display ?? '',
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               const SizedBox(height: 16),
-              if (url != null)
+              if (_loading)
+                const SizedBox(
+                    width: 240,
+                    height: 240,
+                    child: Center(child: CircularProgressIndicator()))
+              else if (_error != null)
+                SizedBox(
+                  width: 240,
+                  height: 240,
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                            tr('Could not create your QR code',
+                                'Impossible de créer votre code QR'),
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        TextButton(
+                            onPressed: _create,
+                            child: Text(tr('Retry', 'Réessayer'))),
+                      ],
+                    ),
+                  ),
+                )
+              else if (_ticket != null)
                 Image.network(
-                  url,
-                  key: ValueKey(url),
+                  _api.ticketQrUrl(_ticket!.number),
+                  key: ValueKey(_ticket!.number),
                   headers: _api.imageHeaders,
                   width: 240,
                   height: 240,
-                  semanticLabel: tr('Your QR code for receiving payments', 'Votre code QR pour recevoir des paiements'),
+                  semanticLabel: tr('Your QR code for receiving payments',
+                      'Votre code QR pour recevoir des paiements'),
                   errorBuilder: (_, __, ___) => SizedBox(
                       width: 240,
                       height: 240,
-                      child: Center(child: Text(tr('Could not load the QR code', 'Impossible de charger le code QR')))),
+                      child: Center(
+                          child: Text(tr('Could not load the QR code',
+                              'Impossible de charger le code QR')))),
                 ),
               if ((_requested ?? 0) > 0) ...[
                 const SizedBox(height: 12),
                 Text(Money.xaf(_requested),
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                    style:
+                        const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
               ],
             ]),
           ),
@@ -1077,12 +1130,19 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
           controller: _amount,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(labelText: tr('Ask for an amount (optional)', 'Demander un montant (facultatif)')),
-          onChanged: (v) => setState(() => _requested = Money.fromInput(v)),
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText:
+                tr('Ask for an amount (optional)', 'Demander un montant (facultatif)'),
+            helperText: tr('Enter to update the QR',
+                'Appuyez sur Entrée pour mettre à jour le QR'),
+          ),
+          onChanged: (v) => _requested = Money.fromInput(v),
+          onSubmitted: (_) => _create(),
         ),
         const SizedBox(height: 12),
         Text(
-          tr('Anyone with the Nchemty app — a member or an agent — can scan this to pay you, and their app picks the right payment type automatically. For a sale where you want to see the moment it is paid, use Request payment.', 'Toute personne disposant de l\'application Nchemty — membre ou agent — peut scanner ceci pour vous payer, et son application choisit automatiquement le bon type de paiement. Pour une vente où vous voulez voir l\'instant du paiement, utilisez Demander un paiement.'),
+          tr('Anyone with the Nchemty app — a member or an agent — can scan this to pay you, and their app picks the payment type their profile allows. For a specific amount with live "paid" status, use Request payment.', 'Toute personne disposant de l\'application Nchemty — membre ou agent — peut scanner ceci pour vous payer, et son application choisit le type de paiement autorisé par son profil. Pour un montant précis avec statut « payé » en direct, utilisez Demander un paiement.'),
           style: const TextStyle(color: AppColors.muted),
         ),
       ],
