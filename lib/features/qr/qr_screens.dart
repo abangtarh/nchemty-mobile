@@ -128,6 +128,18 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
       }
     }
 
+    // A Cyclos "/pay?to=<id>" link carries the payee's internal user id.
+    // Locate treats a bare value as the id (and *:value as a principal), so
+    // the id must be resolved without the *: prefix — *:id matches nobody.
+    Future<CyclosUser?> locateById(String value) async {
+      try {
+        return await api.locateUser(value);
+      } on ApiException catch (e) {
+        if (e.isNotFound || e.statusCode == 422) return null;
+        rethrow;
+      }
+    }
+
     Future<CyclosUser?> easyInvoicePayee(String to) async {
       try {
         return (await qrApi.easyInvoiceData(to)).payee;
@@ -142,12 +154,18 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
         return _Resolved(ticket: number);
       case PayLinkQr(:final code, :final amount, :final description):
         if (await isTicket(code)) return _Resolved(ticket: code);
-        final u = await locate(code) ?? await easyInvoicePayee(code);
+        final u = await locate(code) ??
+            await easyInvoicePayee(code) ??
+            await locateById(code);
         return u == null
             ? null
             : _Resolved(args: TransferArgs(payee: u, amount: amount, description: description));
       case EasyInvoiceQr(:final to, :final amount, :final description):
-        final u = await easyInvoicePayee(to) ?? await locate(to);
+        // `to` is the payee's internal id (e.g. /pay?to=13): resolve by id
+        // first, then fall back to an easy-invoice token or a principal.
+        final u = await locateById(to) ??
+            await easyInvoicePayee(to) ??
+            await locate(to);
         return u == null
             ? null
             : _Resolved(args: TransferArgs(payee: u, amount: amount, description: description));
