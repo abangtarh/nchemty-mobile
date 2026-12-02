@@ -978,8 +978,6 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
     with AutomaticKeepAliveClientMixin {
   final _amount = TextEditingController();
   late final CyclosQrApi _api;
-  bool _loading = true;
-  String? _tokenId;
   int? _requested;
 
   @override
@@ -989,20 +987,6 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
   void initState() {
     super.initState();
     _api = ref.read(cyclosQrApiProvider);
-    Future.microtask(() async {
-      String? id;
-      try {
-        id = await _api.myQrTokenId();
-      } on ApiException {
-        id = null; // fall back to the easy-invoice QR
-      }
-      if (mounted) {
-        setState(() {
-          _tokenId = id;
-          _loading = false;
-        });
-      }
-    });
   }
 
   @override
@@ -1015,12 +999,12 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
   Widget build(BuildContext context) {
     super.build(context);
     final user = ref.watch(authProvider.select((a) => a.user));
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    // A fixed amount needs the easy-invoice QR; the token QR has none.
-    final useToken = _tokenId != null && (_requested ?? 0) <= 0;
-    final url = useToken
-        ? _api.tokenQrUrl(_tokenId!)
-        : (user == null ? null : _api.easyInvoiceQrUrl(user.id, amount: _requested));
+    // Always the easy-invoice QR: it encodes a /pay/{code} link that any
+    // scanner resolves to this payee. The Cyclos token QR is not
+    // scanner-resolvable, so it showed "No member or payment matches".
+    final url = user == null
+        ? null
+        : _api.easyInvoiceQrUrl(user.id, amount: (_requested ?? 0) > 0 ? _requested : null);
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
