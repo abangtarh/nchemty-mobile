@@ -562,10 +562,10 @@ class ReceiveQrScreen extends ConsumerWidget {
           bottom: TabBar(
             labelColor: AppColors.green,
             indicatorColor: AppColors.green,
-            tabs: [Tab(text: tr('Request payment', 'Demander un paiement')), Tab(text: tr('My QR code', 'Mon code QR'))],
+            tabs: [Tab(text: tr('My QR code', 'Mon code QR')), Tab(text: tr('Request payment', 'Demander un paiement'))],
           ),
         ),
-        body: const TabBarView(children: [_RequestPaymentTab(), _MyQrTab()]),
+        body: const TabBarView(children: [_MyQrTab(), _RequestPaymentTab()]),
       ),
     );
   }
@@ -1062,7 +1062,7 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
         ),
         const SizedBox(height: 12),
         Text(
-          tr('Anyone with the Nchemty app can scan this code to pay you. For a sale, use Request payment so you see when it is paid.', 'Toute personne disposant de l\'application Nchemty peut scanner ce code pour vous payer. Pour une vente, utilisez Demander un paiement afin de voir quand c\'est payé.'),
+          tr('Anyone with the Nchemty app — a member or an agent — can scan this to pay you, and their app picks the right payment type automatically. For a sale where you want to see the moment it is paid, use Request payment.', 'Toute personne disposant de l\'application Nchemty — membre ou agent — peut scanner ceci pour vous payer, et son application choisit automatiquement le bon type de paiement. Pour une vente où vous voulez voir l\'instant du paiement, utilisez Demander un paiement.'),
           style: const TextStyle(color: AppColors.muted),
         ),
       ],
