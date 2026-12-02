@@ -161,14 +161,32 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
             ? null
             : _Resolved(args: TransferArgs(payee: u, amount: amount, description: description));
       case EasyInvoiceQr(:final to, :final amount, :final description):
-        // `to` is the payee's internal id (e.g. /pay?to=13): resolve by id
-        // first, then fall back to an easy-invoice token or a principal.
-        final u = await locateById(to) ??
-            await easyInvoicePayee(to) ??
-            await locate(to);
-        return u == null
-            ? null
-            : _Resolved(args: TransferArgs(payee: u, amount: amount, description: description));
+        // `to` is the payee's internal id (e.g. /pay?to=13). The payment
+        // data-for-perform resolves the payee (and payable types) directly;
+        // fall back to id/invoice/principal lookups. On total failure, throw a
+        // trace so the dialog shows exactly which lookup failed and why.
+        final trace = <String>[];
+        Future<CyclosUser?> step(
+            String label, Future<CyclosUser?> Function() fn) async {
+          try {
+            final r = await fn();
+            trace.add('$label=${r == null ? 'null' : 'ok'}');
+            return r;
+          } on ApiException catch (e) {
+            trace.add('$label=${e.statusCode ?? e.code ?? 'err'}');
+            return null;
+          }
+        }
+
+        final u = await step('pay', () async => (await api.paymentData(to: to)).payee) ??
+            await step('id', () => api.locateUser(to)) ??
+            await step('inv', () async => (await qrApi.easyInvoiceData(to)).payee) ??
+            await step('princ', () => api.locateUser('*:$to'));
+        if (u == null) {
+          throw ApiException('No payee for to=$to  [${trace.join(', ')}]');
+        }
+        return _Resolved(
+            args: TransferArgs(payee: u, amount: amount, description: description));
       case ReceiptQr():
         return null;
       case PrincipalQr(:final value):
