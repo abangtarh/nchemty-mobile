@@ -352,7 +352,12 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
     if (!t.isOpen) {
       throw ApiException(tr('This QR has already been used or has expired.', 'Ce QR a déjà été utilisé ou a expiré.'));
     }
-    final preview = await _api.previewTicket(number);
+    final PaymentPreview preview;
+    try {
+      preview = await _api.previewTicket(number);
+    } on ApiException catch (e) {
+      throw _ticketTypeHint(e);
+    }
     if (!mounted) return;
     setState(() {
       _ticket = number;
@@ -394,6 +399,28 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
     if (mounted) setState(() => _preview = p);
   }
 
+  /// A ticket is locked to one payment type. When Cyclos refuses because this
+  /// payer may not use that type, replace the raw "no permission" with guidance:
+  /// name the required type and tell the payer to have the request re-made as a
+  /// user payment. Other errors (wrong PIN, balance, …) pass through unchanged.
+  ApiException _ticketTypeHint(ApiException e) {
+    final denied = e.statusCode == 403 ||
+        (e.code ?? '').toLowerCase().contains('permission') ||
+        e.message.toLowerCase().contains('permission') ||
+        e.message.toLowerCase().contains('not allowed');
+    if (!denied || e.isWrongConfirmation) return e;
+    final who = _payee.isNotEmpty ? _payee : tr('the payee', 'le bénéficiaire');
+    final type = _preview?.paymentTypeName;
+    final head = type != null
+        ? tr('This request can only be paid as “$type”, which your account cannot use.',
+            'Cette demande ne peut être payée qu\'en « $type », que votre compte ne peut pas utiliser.')
+        : tr('This request needs a payment type your account cannot use.',
+            'Cette demande nécessite un type de paiement que votre compte ne peut pas utiliser.');
+    final tail = tr('Ask $who to create the request as a user payment, then scan again.',
+        'Demandez à $who de créer la demande en paiement utilisateur, puis scannez à nouveau.');
+    return ApiException('$head $tail', statusCode: e.statusCode, code: e.code, details: e.details);
+  }
+
   Future<void> _pay() async {
     final p = _preview;
     if (p == null) return _guard(_previewEasy);
@@ -409,7 +436,11 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
     }
     await _guard(() async {
       if (_ticket != null) {
-        await _api.approveTicket(_ticket!, credential);
+        try {
+          await _api.approveTicket(_ticket!, credential);
+        } on ApiException catch (e) {
+          throw _ticketTypeHint(e);
+        }
       } else {
         await _api.payEasyInvoice(
           to: _to!,
@@ -440,6 +471,21 @@ class _QrPaymentSheetState extends ConsumerState<_QrPaymentSheet> {
                 Text(_payee.isEmpty ? tr('Payment', 'Paiement') : '${tr('Pay', 'Payer')} $_payee',
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
+                // A ticket is fixed to one payment type; show it so the payer
+                // knows what this QR requires before trying to pay.
+                if (_ticket != null && _preview?.paymentTypeName != null) ...[
+                  Row(children: [
+                    const Icon(Icons.swap_horiz, size: 16, color: AppColors.muted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${tr('Payment type', 'Type de paiement')}: ${_preview!.paymentTypeName}',
+                        style: const TextStyle(color: AppColors.muted),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 12),
+                ],
                 // How the sender pays (agent "cash in" vs member "user payment").
                 // Shown only when Cyclos allows this sender more than one type.
                 if (_allTypes.length > 1) ...[
@@ -850,6 +896,33 @@ class _RequestPaymentTabState extends ConsumerState<_RequestPaymentTab>
                   ),
                 ],
               ),
+              if (!paid && _type != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.green.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(children: [
+                    Text(
+                      '${tr('Payment type', 'Type de paiement')}: ${_type!.name}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_types.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          tr('Only a payer allowed to use this type can pay the QR. To let another member pay, cancel and create the request as a user payment.',
+                              'Seul un payeur autorisé à utiliser ce type peut payer ce QR. Pour permettre à un autre membre de payer, annulez et créez la demande en paiement utilisateur.'),
+                          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                  ]),
+                ),
+              ],
               if (paid && t.transactionNumber != null) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
