@@ -10,6 +10,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/config/env.dart';
 import '../../core/l10n/strings.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/storage/secure_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../data/cyclos/cyclos_api.dart';
@@ -1038,7 +1039,12 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
       _error = null;
     });
     try {
-      final v = await _api.myReceivePrincipal();
+      // The login principal the member typed (e.g. prm001) is the reliable
+      // identifier — no API call to fail. Fall back to GET /auth's username.
+      var v = (await ref.read(secureStoreProvider).readLastUsername())?.trim();
+      if (v == null || v.isEmpty) {
+        v = await _api.myReceivePrincipal();
+      }
       if (mounted) {
         setState(() {
           _principal = v;
