@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/config/env.dart';
 import '../../core/l10n/strings.dart';
@@ -1012,10 +1013,8 @@ class _MyQrTab extends ConsumerStatefulWidget {
 
 class _MyQrTabState extends ConsumerState<_MyQrTab>
     with AutomaticKeepAliveClientMixin {
-  final _amount = TextEditingController();
   late final CyclosQrApi _api;
-  int? _requested;
-  TicketInfo? _ticket;
+  String? _principal;
   bool _loading = true;
   Object? _error;
 
@@ -1026,28 +1025,23 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
   void initState() {
     super.initState();
     _api = ref.read(cyclosQrApiProvider);
-    _create();
+    _load();
   }
 
-  @override
-  void dispose() {
-    _amount.dispose();
-    super.dispose();
-  }
-
-  /// A ticket is the QR format this instance resolves (/pay/{code}). Created
-  /// without a fixed payment type, so each payer pays with the type their own
-  /// profile allows — a member by user payment, an agent by cash in.
-  Future<void> _create() async {
+  /// The receive QR encodes the member's own login (a principal), exactly like
+  /// the native app's username identification QR. Any scanner resolves it and
+  /// the payer picks the type their profile allows — no ticket, no amount, no
+  /// numeric id (which this instance cannot resolve).
+  Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final t = await _api.newTicket(amount: _requested);
+      final v = await _api.myReceivePrincipal();
       if (mounted) {
         setState(() {
-          _ticket = t;
+          _principal = v;
           _loading = false;
         });
       }
@@ -1080,7 +1074,7 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
                     width: 240,
                     height: 240,
                     child: Center(child: CircularProgressIndicator()))
-              else if (_error != null)
+              else if (_error != null || _principal == null)
                 SizedBox(
                   width: 240,
                   height: 240,
@@ -1094,55 +1088,31 @@ class _MyQrTabState extends ConsumerState<_MyQrTab>
                             textAlign: TextAlign.center),
                         const SizedBox(height: 8),
                         TextButton(
-                            onPressed: _create,
+                            onPressed: _load,
                             child: Text(tr('Retry', 'Réessayer'))),
                       ],
                     ),
                   ),
                 )
-              else if (_ticket != null)
-                Image.network(
-                  _api.ticketQrUrl(_ticket!.number),
-                  key: ValueKey(_ticket!.number),
-                  headers: _api.imageHeaders,
-                  width: 240,
-                  height: 240,
-                  semanticLabel: tr('Your QR code for receiving payments',
-                      'Votre code QR pour recevoir des paiements'),
-                  errorBuilder: (_, __, ___) => SizedBox(
-                      width: 240,
-                      height: 240,
-                      child: Center(
-                          child: Text(tr('Could not load the QR code',
-                              'Impossible de charger le code QR')))),
+              else
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(10),
+                  child: QrImageView(
+                    data: _principal!,
+                    version: QrVersions.auto,
+                    size: 220,
+                    gapless: true,
+                    semanticsLabel: tr('Your QR code for receiving payments',
+                        'Votre code QR pour recevoir des paiements'),
+                  ),
                 ),
-              if ((_requested ?? 0) > 0) ...[
-                const SizedBox(height: 12),
-                Text(Money.xaf(_requested),
-                    style:
-                        const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-              ],
             ]),
           ),
         ),
         const SizedBox(height: 16),
-        TextField(
-          controller: _amount,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText:
-                tr('Ask for an amount (optional)', 'Demander un montant (facultatif)'),
-            helperText: tr('Enter to update the QR',
-                'Appuyez sur Entrée pour mettre à jour le QR'),
-          ),
-          onChanged: (v) => _requested = Money.fromInput(v),
-          onSubmitted: (_) => _create(),
-        ),
-        const SizedBox(height: 12),
         Text(
-          tr('Anyone with the Nchemty app — a member or an agent — can scan this to pay you, and their app picks the payment type their profile allows. For a specific amount with live "paid" status, use Request payment.', 'Toute personne disposant de l\'application Nchemty — membre ou agent — peut scanner ceci pour vous payer, et son application choisit le type de paiement autorisé par son profil. Pour un montant précis avec statut « payé » en direct, utilisez Demander un paiement.'),
+          tr('Show this to be paid. Anyone with the Nchemty app — a member or an agent — can scan it, enter the amount, and pay you with the payment type their profile allows. For a fixed amount with live "paid" status, use Request payment.', 'Montrez ceci pour être payé. Toute personne disposant de l\'application Nchemty — membre ou agent — peut le scanner, saisir le montant et vous payer avec le type de paiement autorisé par son profil. Pour un montant fixe avec statut « payé » en direct, utilisez Demander un paiement.'),
           style: const TextStyle(color: AppColors.muted),
         ),
       ],

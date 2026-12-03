@@ -162,6 +162,22 @@ class CyclosQrApi {
   String ticketQrUrl(String ticket) =>
       '${Env.cyclosBaseUrl}/tickets/${Uri.encodeComponent(ticket)}/qr-code?size=medium';
 
+  /// The member's own identifier for a static receive QR — their Cyclos login
+  /// name (like the native app's username identification QR). A scanner reads
+  /// the raw value, resolves it as a principal (locate `*:<value>`), and the
+  /// payer chooses the payment type their own profile allows. GET /auth is the
+  /// endpoint that reliably returns the logged-in user's `username`.
+  Future<String> myReceivePrincipal() => _guard(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/auth');
+        final u = (res.data?['user'] as Map?)?.cast<String, dynamic>() ?? const {};
+        final v = u['username'] ?? u['shortDisplay'] ?? u['accountNumber'] ?? u['phone'];
+        final s = v?.toString().trim() ?? '';
+        if (s.isEmpty) {
+          throw StateError('No identifier available to build the receive QR');
+        }
+        return s;
+      });
+
   Future<TicketInfo> ticket(String number) => _guard(() async {
         final res = await _dio.get<Map<String, dynamic>>(
             '/tickets/${Uri.encodeComponent(number)}');

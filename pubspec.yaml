@@ -24,6 +24,7 @@ dependencies:
   firebase_messaging: ^15.2.0
   crypto: ^3.0.6
   mobile_scanner: ^7.4.1
+  qr_flutter: ^4.1.0
   pdf: ^3.11.1
   printing: ^5.13.4
   intl: any
