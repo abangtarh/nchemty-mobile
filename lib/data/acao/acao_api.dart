@@ -444,13 +444,138 @@ class AcaoApi {
       });
 
   /// Returns the application reference. The rate is set by Nchemty.
-  Future<String> applyLoan({required num amount, required int termMonths, required String purpose}) =>
+  Future<String> applyLoan({
+    required String loanType,
+    required num amount,
+    required int termMonths,
+    required String security,
+    required String purpose,
+  }) =>
       _authed((o) async {
         final r = await _dio.post<Map<String, dynamic>>('/loans/applications',
-            data: {'requestedAmount': amount, 'termMonths': termMonths, 'purpose': purpose.trim()},
+            data: {
+              'loanType': loanType,
+              'requestedAmount': amount,
+              'termMonths': termMonths,
+              'security': security,
+              'purpose': purpose.trim(),
+            },
             options: o);
         return '${r.data?['reference'] ?? ''}';
       });
+
+  /// GET /loans/products — the loan types (with their limits) and the list of
+  /// security options the member can offer.
+  Future<AcaoLoanProducts> loanProducts() => _authed((o) async {
+        final r = await _dio.get<Map<String, dynamic>>('/loans/products', options: o);
+        return AcaoLoanProducts.fromJson(r.data ?? const {});
+      });
+
+  /// POST /loans/quote — an indicative rate and repayment schedule for the
+  /// chosen type, amount, term and security (the loan officer confirms later).
+  Future<AcaoLoanQuote> loanQuote({
+    required String loanType,
+    required num amount,
+    required int termMonths,
+    required String security,
+  }) =>
+      _authed((o) async {
+        final r = await _dio.post<Map<String, dynamic>>('/loans/quote',
+            data: {
+              'loanType': loanType,
+              'amount': amount,
+              'termMonths': termMonths,
+              'security': security,
+            },
+            options: o);
+        return AcaoLoanQuote.fromJson(r.data ?? const {});
+      });
+}
+
+num _num(dynamic v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
+
+class AcaoLoanType {
+  const AcaoLoanType({
+    required this.code,
+    required this.name,
+    required this.method,
+    required this.minRatePa,
+    required this.maxRatePa,
+    required this.minAmount,
+    required this.maxAmount,
+    required this.minTermMonths,
+    required this.maxTermMonths,
+    required this.feePct,
+  });
+  final String code;
+  final String name;
+  final String method; // declining | flat
+  final num minRatePa, maxRatePa, minAmount, maxAmount, feePct;
+  final int minTermMonths, maxTermMonths;
+
+  factory AcaoLoanType.fromJson(Map<String, dynamic> j) => AcaoLoanType(
+        code: '${j['code']}',
+        name: '${j['name']}',
+        method: '${j['method'] ?? 'declining'}',
+        minRatePa: _num(j['minRatePa']),
+        maxRatePa: _num(j['maxRatePa']),
+        minAmount: _num(j['minAmount']),
+        maxAmount: _num(j['maxAmount']),
+        minTermMonths: _num(j['minTermMonths']).toInt(),
+        maxTermMonths: _num(j['maxTermMonths']).toInt(),
+        feePct: _num(j['feePct']),
+      );
+}
+
+class AcaoLoanProducts {
+  const AcaoLoanProducts({required this.securities, required this.loanTypes});
+  final List<String> securities;
+  final List<AcaoLoanType> loanTypes;
+
+  factory AcaoLoanProducts.fromJson(Map<String, dynamic> j) => AcaoLoanProducts(
+        securities: ((j['securities'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList(),
+        loanTypes: ((j['loanTypes'] as List?) ?? const [])
+            .map((e) => AcaoLoanType.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
+      );
+}
+
+class AcaoLoanSummary {
+  const AcaoLoanSummary({
+    required this.installments,
+    required this.firstPayment,
+    required this.largestPayment,
+    required this.totalInterest,
+    required this.fee,
+    required this.totalRepayable,
+    required this.effectiveRatePa,
+  });
+  final int installments;
+  final num firstPayment, largestPayment, totalInterest, fee, totalRepayable, effectiveRatePa;
+
+  factory AcaoLoanSummary.fromJson(Map<String, dynamic> j) => AcaoLoanSummary(
+        installments: _num(j['installments']).toInt(),
+        firstPayment: _num(j['firstPayment']),
+        largestPayment: _num(j['largestPayment']),
+        totalInterest: _num(j['totalInterest']),
+        fee: _num(j['fee']),
+        totalRepayable: _num(j['totalRepayable']),
+        effectiveRatePa: _num(j['effectiveRatePa']),
+      );
+}
+
+class AcaoLoanQuote {
+  const AcaoLoanQuote({required this.ratePa, required this.summary});
+  final num ratePa;
+  final AcaoLoanSummary summary;
+
+  factory AcaoLoanQuote.fromJson(Map<String, dynamic> j) => AcaoLoanQuote(
+        ratePa: _num(j['ratePa']),
+        summary: AcaoLoanSummary.fromJson(
+            ((j['summary'] as Map?) ?? const {}).cast<String, dynamic>()),
+      );
 }
 
 final acaoApiProvider = Provider<AcaoApi>((ref) => AcaoApi(ref.watch(sessionHolderProvider)));

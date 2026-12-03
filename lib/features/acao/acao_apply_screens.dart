@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -351,29 +353,135 @@ class LoanApplyScreen extends ConsumerStatefulWidget {
 
 class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
   final _amount = TextEditingController();
+  final _term = TextEditingController(text: '12');
   final _purpose = TextEditingController();
-  int _months = 12;
   bool _busy = false;
+
+  AcaoLoanProducts? _products;
+  Object? _loadError;
+  bool _loading = true;
+  String? _loanType;
+  String _security = 'guarantor';
+
+  AcaoLoanQuote? _quote;
+  String? _quoteError;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   @override
   void dispose() {
     _amount.dispose();
+    _term.dispose();
     _purpose.dispose();
+    _debounce?.cancel();
     super.dispose();
   }
 
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final p = await ref.read(acaoApiProvider).loanProducts();
+      if (!mounted) return;
+      setState(() {
+        _products = p;
+        _loading = false;
+        _loanType = p.loanTypes.isNotEmpty ? p.loanTypes.first.code : null;
+        _security = p.securities.contains('guarantor')
+            ? 'guarantor'
+            : (p.securities.isNotEmpty ? p.securities.first : 'guarantor');
+      });
+      _refreshQuote();
+    } catch (e) {
+      if (mounted) setState(() {
+        _loadError = e;
+        _loading = false;
+      });
+    }
+  }
+
+  AcaoLoanType? get _type {
+    for (final t in _products?.loanTypes ?? const <AcaoLoanType>[]) {
+      if (t.code == _loanType) return t;
+    }
+    return null;
+  }
+
   num? get _amountValue => num.tryParse(_amount.text.replaceAll(RegExp(r'[\s,]'), ''));
+  int get _months => int.tryParse(_term.text.trim()) ?? 0;
+
+  void _onInputChanged() {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), _refreshQuote);
+  }
+
+  Future<void> _refreshQuote() async {
+    final amt = _amountValue;
+    final type = _loanType;
+    final months = _months;
+    if (type == null || amt == null || amt <= 0 || months < 1) {
+      if (mounted) setState(() {
+        _quote = null;
+        _quoteError = null;
+      });
+      return;
+    }
+    try {
+      final q = await ref.read(acaoApiProvider).loanQuote(
+          loanType: type, amount: amt, termMonths: months, security: _security);
+      if (mounted) setState(() {
+        _quote = q;
+        _quoteError = null;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() {
+        _quote = null;
+        _quoteError = e.message;
+      });
+    }
+  }
+
+  String _pct(num n) => '${n % 1 == 0 ? n.toInt() : n}%';
+
+  String _methodLabel(String m) =>
+      m == 'flat' ? tr('flat', 'fixe') : tr('declining balance', 'solde dégressif');
+
+  String _secLabel(String s) => switch (s) {
+        'none' => tr('No security', 'Aucune garantie'),
+        'guarantor' => tr('Guarantor', 'Garant'),
+        'savings_pledge' => tr('Savings pledge', 'Nantissement d\'épargne'),
+        'collateral' => tr('Collateral', 'Garantie (bien)'),
+        _ => s,
+      };
+
+  String _rangeLine(AcaoLoanType t) {
+    final fee = t.feePct > 0 ? ' · ${tr('fee', 'frais')} ${_pct(t.feePct)}' : '';
+    return '${Money.xaf(t.minAmount)} ${tr('to', 'à')} ${Money.xaf(t.maxAmount)}'
+        ' · ${t.minTermMonths} ${tr('to', 'à')} ${t.maxTermMonths} ${tr('months', 'mois')}'
+        ' · ${_pct(t.minRatePa)}–${_pct(t.maxRatePa)} ${tr('a year', 'par an')} (${_methodLabel(t.method)})$fee';
+  }
 
   Future<void> _submit() async {
     final amount = _amountValue;
-    if (amount == null || amount <= 0 || _purpose.text.trim().isEmpty) return;
+    final type = _loanType;
+    if (type == null || amount == null || amount <= 0 || _months < 1 || _purpose.text.trim().isEmpty) {
+      return;
+    }
     final agreed = await acknowledgeTerms(
       context,
       ref,
       title: tr('Loan terms', 'Conditions du prêt'),
       confirmLabel: tr('Agree & submit', 'Accepter et soumettre'),
       points: [
-        tr('The interest rate and any fees are set by Nchemty when the loan is approved.', 'Le taux d\'intérêt et les frais éventuels sont fixés par Nchemty à l\'approbation du prêt.'),
+        tr('The rate shown is indicative; Nchemty confirms the rate and any fees when the loan is approved.', 'Le taux affiché est indicatif ; Nchemty confirme le taux et les frais éventuels à l\'approbation du prêt.'),
         tr('You commit to repay ${Money.xaf(amount)} with interest over $_months month(s), on the schedule you will receive.', 'Vous vous engagez à rembourser ${Money.xaf(amount)} avec intérêts sur $_months mois, selon l\'échéancier qui vous sera remis.'),
         tr('Missed or late repayments may incur penalties and affect future borrowing.', 'Les retards ou défauts de remboursement peuvent entraîner des pénalités et affecter vos futurs emprunts.'),
         tr('A guarantor or other security may be required before disbursement.', 'Un garant ou une autre sûreté peut être exigé avant le déblocage.'),
@@ -383,9 +491,13 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
     if (!agreed || !mounted) return;
     setState(() => _busy = true);
     try {
-      final r = await ref
-          .read(acaoApiProvider)
-          .applyLoan(amount: amount, termMonths: _months, purpose: _purpose.text);
+      final r = await ref.read(acaoApiProvider).applyLoan(
+            loanType: type,
+            amount: amount,
+            termMonths: _months,
+            security: _security,
+            purpose: _purpose.text,
+          );
       if (!mounted) return;
       await _submitted(
         context,
@@ -401,54 +513,151 @@ class _LoanApplyScreenState extends ConsumerState<LoanApplyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final valid = (_amountValue ?? 0) > 0 && _purpose.text.trim().isNotEmpty;
+    final products = _products;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Apply for a loan', 'Demander un prêt'))),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(
-            controller: _amount,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(labelText: tr('Amount (XAF)', 'Montant (XAF)'), hintText: tr('e.g. 450000', 'ex. 450000')),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            initialValue: _months,
-            decoration: InputDecoration(labelText: tr('Repay over', 'Remboursement sur')),
-            items: [
-              for (final m in const [3, 6, 9, 12, 18, 24, 36])
-                DropdownMenuItem(value: m, child: Text('$m ${tr('months', 'mois')}')),
-            ],
-            onChanged: (v) => setState(() => _months = v ?? _months),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _purpose,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(labelText: tr('Purpose', 'Objet'), hintText: tr('e.g. Shop stock', 'ex. Stock de boutique')),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            tr(
-                'The interest rate is set by Nchemty. Your application is reviewed by the branch '
-                    'manager, the operations manager and the credit committee before the loan is granted.',
-                'Le taux d\'intérêt est fixé par Nchemty. Votre demande est examinée par le chef '
-                    'd\'agence, le responsable des opérations et le comité de crédit avant l\'octroi du prêt.'),
-            style: const TextStyle(color: AppColors.muted),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _busy || !valid ? null : _submit,
-            child: _busy
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(tr('Submit application', 'Soumettre la demande')),
-          ),
-        ],
-      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : products == null
+              ? Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(tr('Could not load loan types', 'Impossible de charger les types de prêt')),
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: _load, child: Text(tr('Retry', 'Réessayer'))),
+                  ]),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: _loanType,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: tr('Type of loan', 'Type de prêt')),
+                      items: [
+                        for (final t in products.loanTypes)
+                          DropdownMenuItem(value: t.code, child: Text(t.name)),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _loanType = v);
+                        _refreshQuote();
+                      },
+                    ),
+                    if (_type != null) ...[
+                      const SizedBox(height: 6),
+                      Text(_rangeLine(_type!),
+                          style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    ],
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _amount,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                          labelText: tr('Amount (XAF)', 'Montant (XAF)'),
+                          hintText: tr('e.g. 450000', 'ex. 450000')),
+                      onChanged: (_) => _onInputChanged(),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _term,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(labelText: tr('Term (months)', 'Durée (mois)')),
+                      onChanged: (_) => _onInputChanged(),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: _security,
+                      isExpanded: true,
+                      decoration:
+                          InputDecoration(labelText: tr('Security you can offer', 'Garantie proposée')),
+                      items: [
+                        for (final s in products.securities)
+                          DropdownMenuItem(value: s, child: Text(_secLabel(s))),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _security = v ?? _security);
+                        _refreshQuote();
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _purpose,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                          labelText: tr('Purpose', 'Objet'),
+                          hintText: tr('e.g. Shop stock', 'ex. Stock de boutique')),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    if (_quoteError != null) ...[
+                      const SizedBox(height: 14),
+                      Text(_quoteError!, style: const TextStyle(color: AppColors.debit)),
+                    ],
+                    if (_quote != null) ...[
+                      const SizedBox(height: 16),
+                      _quoteCard(_quote!),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _busy ||
+                              _type == null ||
+                              (_amountValue ?? 0) <= 0 ||
+                              _months < 1 ||
+                              _purpose.text.trim().isEmpty ||
+                              _quoteError != null
+                          ? null
+                          : _submit,
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(tr('Submit application', 'Soumettre la demande')),
+                    ),
+                  ],
+                ),
     );
+  }
+
+  Widget _quoteCard(AcaoLoanQuote q) {
+    final s = q.summary;
+    Widget row(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(label, style: const TextStyle(color: AppColors.muted)),
+            Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      RichText(
+        text: TextSpan(style: DefaultTextStyle.of(context).style, children: [
+          TextSpan(
+              text: tr('Indicative rate: ', 'Taux indicatif : '),
+              style: const TextStyle(color: AppColors.muted)),
+          TextSpan(
+              text: '${_pct(q.ratePa)} ${tr('a year', 'par an')}',
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          TextSpan(
+              text: tr('  — the loan officer confirms the rate after reviewing your application.',
+                  '  — l\'agent de crédit confirme le taux après examen de votre demande.'),
+              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.muted.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(children: [
+          row(tr('Installments', 'Échéances'), '${s.installments}'),
+          row(tr('First payment', 'Première échéance'), Money.xaf(s.firstPayment)),
+          row(tr('Largest payment', 'Échéance la plus élevée'), Money.xaf(s.largestPayment)),
+          row(tr('Total interest', 'Intérêts totaux'), Money.xaf(s.totalInterest)),
+          row(tr('Fee', 'Frais'), Money.xaf(s.fee)),
+          row(tr('Total to repay', 'Total à rembourser'), Money.xaf(s.totalRepayable)),
+          row(tr('Effective rate (APR)', 'Taux effectif (TEG)'), _pct(s.effectiveRatePa)),
+        ]),
+      ),
+    ]);
   }
 }
