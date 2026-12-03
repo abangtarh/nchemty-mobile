@@ -391,6 +391,7 @@ class AcaoApi {
     String? termsHash,
     String termsLang = 'en',
     String? signedName,
+    bool authorizeFees = false,
   }) =>
       _authed((o) async {
         o.headers?['Idempotency-Key'] = acaoIdemKey();
@@ -404,6 +405,7 @@ class AcaoApi {
                   'hash': termsHash,
                   'lang': termsLang,
                   'signedName': signedName.trim(),
+                  'authorizeFees': authorizeFees,
                 },
             },
             options: o);

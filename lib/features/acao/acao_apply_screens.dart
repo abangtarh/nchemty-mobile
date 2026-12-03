@@ -105,6 +105,7 @@ class _SavingsApplyScreenState extends ConsumerState<SavingsApplyScreen> {
             termsHash: _terms?.hash,
             termsLang: _terms?.lang ?? 'en',
             signedName: _sign.text,
+            authorizeFees: _agreed,
           );
       if (!mounted) return;
       await _submitted(
