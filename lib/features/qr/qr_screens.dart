@@ -193,7 +193,9 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
         return null;
       case PrincipalQr(:final value):
         if (value.length >= 20 && await isTicket(value)) return _Resolved(ticket: value);
-        final u = await locate(value);
+        // A scanned login/principal (e.g. prm001): try any-principal-type
+        // (*:value) then the bare value, so either locator form resolves.
+        final u = await locate(value) ?? await locateById(value);
         return u == null ? null : _Resolved(args: TransferArgs(payee: u));
     }
   }
