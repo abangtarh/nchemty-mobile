@@ -2,7 +2,7 @@ name: nchemty_mobile
 description: Nchemty Credit Union mobile banking app (iOS + Android) on Cyclos 4.16.17.
 publish_to: "none"
 # Must be above the live App Store version (1.0) to ship as an update.
-version: 2.29.0+300025
+version: 2.29.0+300026
 
 environment:
   sdk: ">=3.7.0 <4.0.0"
@@ -27,6 +27,7 @@ dependencies:
   qr_flutter: ^4.1.0
   pdf: ^3.11.1
   printing: ^5.13.4
+  package_info_plus: ^8.1.0
   intl: any
 
 dev_dependencies:

@@ -8,6 +8,54 @@ import '../../core/config/env.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/dio_factory.dart';
 
+/// The ACAO member record the app is signed in as. `memberNumber` is usually
+/// the e-banking login (e.g. `prm001`); `fullName`/`status` come straight from
+/// the platform. Shown on the About screen to confirm the right linkage.
+class AcaoMember {
+  const AcaoMember(
+      {required this.id, required this.memberNumber, this.fullName, this.status});
+  final String id;
+  final String memberNumber;
+  final String? fullName;
+  final String? status;
+
+  factory AcaoMember.fromJson(Map<String, dynamic> j) => AcaoMember(
+        id: '${j['id'] ?? ''}',
+        memberNumber: '${j['memberNumber'] ?? ''}',
+        fullName: j['fullName']?.toString(),
+        status: j['status']?.toString(),
+      );
+}
+
+/// A support snapshot of the savings & loans connection: whether e-banking is
+/// signed in, which member the app mapped to, and how many savings/loans/shares
+/// the server returns for that member. A null count with an error means the
+/// probe failed; a count of 0 with no error means the server returned none.
+class AcaoDiagnostics {
+  const AcaoDiagnostics({
+    required this.cyclosTokenPresent,
+    this.member,
+    this.signInError,
+    this.savingsCount,
+    this.savingsError,
+    this.loansCount,
+    this.loansError,
+    this.sharesCount,
+    this.sharesError,
+  });
+  final bool cyclosTokenPresent;
+  final AcaoMember? member;
+  final String? signInError;
+  final int? savingsCount;
+  final String? savingsError;
+  final int? loansCount;
+  final String? loansError;
+  final int? sharesCount;
+  final String? sharesError;
+
+  bool get signedIn => signInError == null && member != null;
+}
+
 /// A fresh idempotency key for a money-moving POST. Reused by the caller only
 /// on an explicit retry of the same logical request. Charset and length match
 /// the server's rule (8–100 of [A-Za-z0-9_-:.]).
@@ -308,6 +356,12 @@ class AcaoApi {
   final Dio _dio;
   final SessionHolder _session;
   String? _token;
+  AcaoMember? _member;
+
+  /// The ACAO member this session last mapped to (from the sign-in response).
+  /// Null until the first authenticated call. Useful for the About screen so a
+  /// support agent can see which member record the app is actually linked to.
+  AcaoMember? get lastMember => _member;
 
   Future<String> _signIn() async {
     final cyclos = _session.token;
@@ -315,6 +369,8 @@ class AcaoApi {
     try {
       final res = await _dio.post<Map<String, dynamic>>('/auth/cyclos-session',
           data: {'sessionToken': cyclos});
+      final m = res.data!['member'];
+      if (m is Map) _member = AcaoMember.fromJson(m.cast<String, dynamic>());
       return _token = '${res.data!['token']}';
     } on DioException catch (e) {
       final code = e.response?.statusCode;
@@ -363,7 +419,59 @@ class AcaoApi {
   }
 
   /// Forget the platform token (sign-out).
-  void reset() => _token = null;
+  void reset() {
+    _token = null;
+    _member = null;
+  }
+
+  /// Signs in to ACAO and probes the member's savings/loans/shares, returning a
+  /// plain report for the About screen. Never throws: every step's outcome is
+  /// captured so a member can read it out to support. A sign-in failure leaves
+  /// the counts null; an empty list (count 0) vs. a failure (error text) tells
+  /// support whether the problem is the link or the data.
+  Future<AcaoDiagnostics> diagnose() async {
+    final cyclosPresent = _session.token != null;
+    if (!cyclosPresent) {
+      return const AcaoDiagnostics(
+          cyclosTokenPresent: false, signInError: 'Not signed in to e-banking.');
+    }
+    // Force a fresh sign-in so the report reflects the live mapping.
+    _token = null;
+    _member = null;
+    try {
+      await _signIn();
+    } catch (e) {
+      return AcaoDiagnostics(
+          cyclosTokenPresent: true, signInError: _describe(e));
+    }
+    Future<(int?, String?)> count(Future<int> Function() f) async {
+      try {
+        return (await f(), null);
+      } catch (e) {
+        return (null, _describe(e));
+      }
+    }
+
+    final sav = await count(() async => (await savingsAccounts()).length);
+    final loa = await count(() async => (await loans()).length);
+    final shr = await count(() async {
+      final s = await myShares();
+      return s.holdings.length;
+    });
+    return AcaoDiagnostics(
+      cyclosTokenPresent: true,
+      member: _member,
+      savingsCount: sav.$1,
+      savingsError: sav.$2,
+      loansCount: loa.$1,
+      loansError: loa.$2,
+      sharesCount: shr.$1,
+      sharesError: shr.$2,
+    );
+  }
+
+  String _describe(Object e) =>
+      e is ApiException ? (e.code != null ? '${e.message} (${e.code})' : e.message) : '$e';
 
   List<Map<String, dynamic>> _list(Object? d) =>
       [for (final e in (d as List?) ?? const []) (e as Map).cast<String, dynamic>()];

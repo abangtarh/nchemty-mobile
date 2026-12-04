@@ -9,6 +9,7 @@ import 'features/acao/savings_loans_screen.dart';
 import 'features/acao/shares_investments_screen.dart';
 import 'features/agents/find_agent_screen.dart';
 import 'features/auth/auth_controller.dart';
+import 'features/common/about_screen.dart';
 import 'features/inbox/inbox_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/pin_screen.dart';
@@ -94,6 +95,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/acao/loans/:id',
         builder: (_, s) => AcaoLoanDetailScreen(loanId: s.pathParameters['id']!),
       ),
+      GoRoute(path: '/about', builder: (_, __) => const AboutScreen()),
       GoRoute(path: '/inbox', builder: (_, __) => const InboxScreen()),
       GoRoute(
         path: '/payment-request/:key',

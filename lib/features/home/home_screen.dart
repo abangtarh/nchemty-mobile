@@ -39,6 +39,8 @@ void runHomeMenuAction(BuildContext context, WidgetRef ref, S s, String v) {
       openLegalPage(context, Env.privacyUrl);
     case 'close':
       openLegalPage(context, Env.accountClosureUrl);
+    case 'about':
+      context.push('/about');
     case 'products':
       context.push('/acao');
     case 'holdings':

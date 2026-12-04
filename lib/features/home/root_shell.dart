@@ -151,6 +151,7 @@ class MoreScreen extends ConsumerWidget {
             item(Icons.shield_outlined, s.t('privacyLink'), 'privacy'),
             item(Icons.person_off_outlined, s.t('closeAccountLink'), 'close'),
             const Divider(),
+            item(Icons.info_outline, 'About this app', 'about'),
             item(Icons.logout, s.t('logout'), 'logout', color: AppColors.debit),
           ],
         ),
